@@ -99,7 +99,12 @@ pub async fn idle_status(mut ctx: CommandContext) -> anyhow::Result<()> {
         IdleSettleMode::Continue
     };
 
-    match settle_character_idle(&mut fresh_character, &mut fresh_account.state, Utc::now(), mode) {
+    match settle_character_idle(
+        &mut fresh_character,
+        &mut fresh_account.state,
+        Utc::now(),
+        mode,
+    ) {
         Ok(report) => {
             ctx.db().characters().save(fresh_character).await?;
             ctx.db().accounts().save(fresh_account).await?;

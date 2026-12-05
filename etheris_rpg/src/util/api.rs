@@ -2,8 +2,8 @@ use std::fmt::Display;
 
 use etheris_common::Probability;
 use etheris_core::{
-    apply_barrier_absorption, BattleAnomaly, CharacterCombatStyles, CombatStyle,
-    EtherBlessingKind, GearStats, RelicPassive, MAX_CRIT_CHANCE_PCT, MAX_DAMAGE_REDUCTION_PCT,
+    apply_barrier_absorption, BattleAnomaly, CharacterCombatStyles, CombatStyle, EtherBlessingKind,
+    GearStats, RelicPassive, MAX_CRIT_CHANCE_PCT, MAX_DAMAGE_REDUCTION_PCT,
 };
 use etheris_data::emojis;
 use etheris_framework::CommandContext;
@@ -158,7 +158,10 @@ pub fn apply_defender_combat_mitigation(
     let after_flat = (amount - flat_def).max(1);
 
     let extra_dr = if iron_aegis { 12 } else { 0 };
-    let mut dr_pct = stats.damage_reduction_pct.clamp(0, MAX_DAMAGE_REDUCTION_PCT) + extra_dr;
+    let mut dr_pct = stats
+        .damage_reduction_pct
+        .clamp(0, MAX_DAMAGE_REDUCTION_PCT)
+        + extra_dr;
     if is_elemental_damage(kind) {
         let ward: i32 = passives
             .iter()
@@ -484,7 +487,10 @@ impl<'a> BattleApi<'a> {
             } else {
                 0
             };
-            let crit_pct = (culprit.gear_stats.crit_chance_pct.clamp(0, MAX_CRIT_CHANCE_PCT)
+            let crit_pct = (culprit
+                .gear_stats
+                .crit_chance_pct
+                .clamp(0, MAX_CRIT_CHANCE_PCT)
                 + precision_crit
                 + instability_crit)
                 .clamp(0, 75);
@@ -684,7 +690,9 @@ impl<'a> BattleApi<'a> {
             .push((hp_specifier, target_index));
 
         if broke_barrier {
-            self.defer_message(format!("💥 A **Barreira** de **{target_name}** foi quebrada!"));
+            self.defer_message(format!(
+                "💥 A **Barreira** de **{target_name}** foi quebrada!"
+            ));
         }
 
         if missed {
@@ -1037,11 +1045,12 @@ mod tests {
         assert_eq!(boosted_ether, 70);
 
         let def_stats = GearStats {
-            defense: 40,               // flat -18
-            damage_reduction_pct: 80,  // clamped to 50%
+            defense: 40,              // flat -18
+            damage_reduction_pct: 80, // clamped to 50%
             ..GearStats::ZERO
         };
-        let mitigated_phys = apply_defender_gear_mitigation(100, DamageKind::Physical, &def_stats, &[]);
+        let mitigated_phys =
+            apply_defender_gear_mitigation(100, DamageKind::Physical, &def_stats, &[]);
         // (100 - 18) * 0.50 = 41
         assert_eq!(mitigated_phys, 41);
 

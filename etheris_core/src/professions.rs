@@ -15,7 +15,8 @@ pub fn xp_for_level(level: u32) -> u64 {
     let clamped = level.min(MAX_PROFESSION_LEVEL);
     let mut points: u64 = 0;
     for l in 1..clamped {
-        points = points.saturating_add((l as f64 + 300.0 * 2.0_f64.powf(l as f64 / 7.0)).floor() as u64);
+        points =
+            points.saturating_add((l as f64 + 300.0 * 2.0_f64.powf(l as f64 / 7.0)).floor() as u64);
     }
 
     points / 4
@@ -129,11 +130,9 @@ impl ProfessionKind {
 
     pub const fn category(self) -> ProfessionCategory {
         match self {
-            Self::Mining
-            | Self::Woodcutting
-            | Self::Fishing
-            | Self::Herbalism
-            | Self::Hunting => ProfessionCategory::Gathering,
+            Self::Mining | Self::Woodcutting | Self::Fishing | Self::Herbalism | Self::Hunting => {
+                ProfessionCategory::Gathering
+            }
             Self::Smithing | Self::Cooking | Self::AlchemyCrafting => {
                 ProfessionCategory::Production
             }

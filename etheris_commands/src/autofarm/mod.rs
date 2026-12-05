@@ -51,8 +51,7 @@ pub(crate) fn build_player_combat_snapshot(character: &CharacterModel) -> Player
         etheris_core::CombatStyle::Ranged => gear.ranged_attack,
         etheris_core::CombatStyle::Ether => gear.ether_attack,
     };
-    let attack_power = ((12.0 + base_attr) * (character.potential.max(0.5) * 0.9))
-        .round() as i32
+    let attack_power = ((12.0 + base_attr) * (character.potential.max(0.5) * 0.9)).round() as i32
         + style_gear_atk.max(0);
 
     let has_lifesteal_pct: u8 = passives
@@ -149,8 +148,7 @@ pub(crate) fn build_target_snapshot(query: &str) -> Option<AutoFarmTargetSnapsho
                 wave_atk_sum = wave_atk_sum.saturating_add(atk);
                 last_style = style;
 
-                if wave.boss_barrier_override > 0
-                    && (e.boss.is_some() || wave.enemy_ids.len() == 1)
+                if wave.boss_barrier_override > 0 && (e.boss.is_some() || wave.enemy_ids.len() == 1)
                 {
                     total_barrier += wave.boss_barrier_override;
                 } else if let Some(b) = e.boss {
@@ -392,7 +390,10 @@ pub(crate) async fn persist_autofarm_settle_and_build_embed(
             .accounts()
             .record_death_for_character(
                 &dead,
-                format!("Morto(a) no Auto-Farm Arriscado contra {}", report.target_name),
+                format!(
+                    "Morto(a) no Auto-Farm Arriscado contra {}",
+                    report.target_name
+                ),
             )
             .await?;
     }
@@ -405,8 +406,7 @@ pub(crate) async fn persist_autofarm_settle_and_build_embed(
         )
     });
 
-    let mut embed =
-        build_autofarm_embed(author, report, false, slayer_note.as_deref(), relics);
+    let mut embed = build_autofarm_embed(author, report, false, slayer_note.as_deref(), relics);
     if report.died_in_risky_mode {
         embed = embed.add_not_inlined_field(
             "☠️ Permadeath Ativado",

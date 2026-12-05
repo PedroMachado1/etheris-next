@@ -23,8 +23,11 @@ pub async fn equip(
         if let Some(cosmetic_properties) = data_item.cosmetic_properties {
             if !character.has_item(&data_item, 1) {
                 ctx.reply(
-                    Response::new_user_reply(&author, "você não possui esse cosmético no inventário!")
-                        .add_emoji_prefix(emojis::ERROR),
+                    Response::new_user_reply(
+                        &author,
+                        "você não possui esse cosmético no inventário!",
+                    )
+                    .add_emoji_prefix(emojis::ERROR),
                 )
                 .await?;
                 return Ok(());
@@ -102,9 +105,7 @@ pub async fn equip(
                 outcome.equipped_label
             );
             if let Some(swapped) = &outcome.swapped_out_label {
-                desc.push_str(&format!(
-                    "\n**Trocado / Devolvido:** `{swapped}`"
-                ));
+                desc.push_str(&format!("\n**Trocado / Devolvido:** `{swapped}`"));
             }
 
             let embed = EmbedBuilder::new_common()
@@ -122,8 +123,7 @@ pub async fn equip(
         }
         Err(err) => {
             ctx.reply(
-                Response::new_user_reply(&author, format!("{err}"))
-                    .add_emoji_prefix(emojis::ERROR),
+                Response::new_user_reply(&author, format!("{err}")).add_emoji_prefix(emojis::ERROR),
             )
             .await?;
         }

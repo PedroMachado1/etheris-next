@@ -1,6 +1,4 @@
-use etheris_core::{
-    forgeable_equipment, pool_percent, xp_to_next_level, EquipmentSlot,
-};
+use etheris_core::{forgeable_equipment, pool_percent, xp_to_next_level, EquipmentSlot};
 use etheris_data::items;
 use etheris_database::equipment_service::{forge_character_equipment, format_cost_items};
 
@@ -147,10 +145,7 @@ pub async fn forge(
     }
 
     let qty = quantity.unwrap_or(1).clamp(1, 50) as usize;
-    let seed = chrono::Utc::now()
-        .timestamp_nanos_opt()
-        .unwrap_or(1) as u64
-        ^ author.id.get();
+    let seed = chrono::Utc::now().timestamp_nanos_opt().unwrap_or(1) as u64 ^ author.id.get();
 
     match forge_character_equipment(&mut character, &mut account.state, &item_query, qty, seed) {
         Ok(report) => {
@@ -246,8 +241,7 @@ pub async fn forge(
         }
         Err(err) => {
             ctx.reply(
-                Response::new_user_reply(&author, format!("{err}"))
-                    .add_emoji_prefix(emojis::ERROR),
+                Response::new_user_reply(&author, format!("{err}")).add_emoji_prefix(emojis::ERROR),
             )
             .await?;
         }

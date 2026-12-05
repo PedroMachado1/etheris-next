@@ -1,7 +1,5 @@
 use etheris_core::{EtherBlessingKind, MAX_ACTIVE_BLESSINGS};
-use etheris_database::combat_v2_service::{
-    clear_character_blessings, toggle_character_blessing,
-};
+use etheris_database::combat_v2_service::{clear_character_blessings, toggle_character_blessing};
 
 use crate::prelude::*;
 

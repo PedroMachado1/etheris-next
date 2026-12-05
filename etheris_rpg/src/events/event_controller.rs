@@ -5,12 +5,12 @@ use std::{
 
 use bitflags::bitflags;
 use etheris_common::Color;
+use etheris_core::{QuestCompletionReport, QuestProgressUpdate};
 use etheris_data::{
     emojis,
     items::{get_item, Item, ItemTag},
     ItemValue,
 };
-use etheris_core::{QuestCompletionReport, QuestProgressUpdate};
 use etheris_database::{
     character_model::CharacterModel,
     common::DatabaseDateTime,

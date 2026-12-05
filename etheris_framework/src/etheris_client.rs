@@ -43,7 +43,11 @@ impl EtherisClient {
         self.is_ready.swap(true, Ordering::Relaxed);
         let current_user = self.current_user().await?;
 
-        println!("-> Client initialized. Username: {}", current_user.name);
+        tracing::info!(
+            username = %current_user.name,
+            user_id = %current_user.id,
+            "Discord client initialized"
+        );
 
         Ok(())
     }

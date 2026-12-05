@@ -99,8 +99,12 @@ pub async fn autofarm_status(mut ctx: CommandContext) -> anyhow::Result<()> {
         AutoFarmSettleMode::Continue
     };
 
-    match settle_character_autofarm(&mut fresh_character, &mut fresh_account.state, Utc::now(), mode)
-    {
+    match settle_character_autofarm(
+        &mut fresh_character,
+        &mut fresh_account.state,
+        Utc::now(),
+        mode,
+    ) {
         Ok((report, slayer_rep, relics)) => {
             let result_embed = persist_autofarm_settle_and_build_embed(
                 &ctx,

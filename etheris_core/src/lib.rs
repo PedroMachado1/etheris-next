@@ -54,7 +54,10 @@ mod tests {
         assert_eq!(acc.generation, 2);
         assert_eq!(acc.lineage_points, r1.points_awarded);
         assert_eq!(
-            acc.unlocked_recipes.iter().filter(|r| *r == "bread").count(),
+            acc.unlocked_recipes
+                .iter()
+                .filter(|r| *r == "bread")
+                .count(),
             1
         );
     }

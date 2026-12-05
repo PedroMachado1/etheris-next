@@ -2,12 +2,11 @@ use std::{collections::BTreeMap, fmt::Display};
 
 use etheris_common::clear_string;
 use etheris_core::{
-    add_mastery_xp, compute_astrology_bonuses, enchant_loadout_slot, find_equipment,
-    get_equipment, has_checkpoint, refine_loadout_slot, store_relic, withdraw_relic,
-    AccountState, EnchantCost, EnchantmentKind, EquipmentDefinition, EquipmentDelta,
-    EquipmentError, EquipmentLoadout, EquipmentSlot, EquippedGear, EquippedItem, GearStats,
-    LineageError, MasteryCheckpoint, MasteryGainReport, ProfessionKind, RefineCost, RelicInstance,
-    MAX_RELIC_VAULT_SLOTS,
+    add_mastery_xp, compute_astrology_bonuses, enchant_loadout_slot, find_equipment, get_equipment,
+    has_checkpoint, refine_loadout_slot, store_relic, withdraw_relic, AccountState, EnchantCost,
+    EnchantmentKind, EquipmentDefinition, EquipmentDelta, EquipmentError, EquipmentLoadout,
+    EquipmentSlot, EquippedGear, EquippedItem, GearStats, LineageError, MasteryCheckpoint,
+    MasteryGainReport, ProfessionKind, RefineCost, RelicInstance, MAX_RELIC_VAULT_SLOTS,
 };
 use etheris_data::{items, BossKind};
 use rand::{rngs::StdRng, Rng, SeedableRng};
@@ -134,8 +133,9 @@ fn migrate_legacy_weapon_if_needed(character: &mut CharacterModel) {
     if character.equipment.main_hand.is_none() {
         if let Some(wk) = character.weapon {
             let item = items::get_item_by_weapon(wk);
-            character.equipment.main_hand =
-                Some(EquippedItem::Standard(EquippedGear::new_base(item.identifier)));
+            character.equipment.main_hand = Some(EquippedItem::Standard(EquippedGear::new_base(
+                item.identifier,
+            )));
         }
     }
 }
@@ -145,8 +145,9 @@ pub fn effective_character_loadout(character: &CharacterModel) -> EquipmentLoado
     if loadout.main_hand.is_none() {
         if let Some(wk) = character.weapon {
             let item = items::get_item_by_weapon(wk);
-            loadout.main_hand =
-                Some(EquippedItem::Standard(EquippedGear::new_base(item.identifier)));
+            loadout.main_hand = Some(EquippedItem::Standard(EquippedGear::new_base(
+                item.identifier,
+            )));
         }
     }
     loadout
@@ -212,7 +213,9 @@ fn resolve_relic_index(relics: &[RelicInstance], query: &str) -> Option<usize> {
     let norm = clear_string(trimmed);
     relics
         .iter()
-        .position(|r| clear_string(&r.display_name) == norm || clear_string(&r.item_identifier) == norm)
+        .position(|r| {
+            clear_string(&r.display_name) == norm || clear_string(&r.item_identifier) == norm
+        })
         .or_else(|| {
             relics.iter().position(|r| {
                 clear_string(&r.display_name).contains(&norm)
@@ -331,7 +334,9 @@ pub fn equip_character_item(
         .ok_or_else(|| EquipmentServiceError::InvalidItemData(def.item_id.to_string()))?;
 
     if !character.has_item(&data_item, 1) {
-        return Err(EquipmentServiceError::NotOwned(def.display_name.to_string()));
+        return Err(EquipmentServiceError::NotOwned(
+            def.display_name.to_string(),
+        ));
     }
 
     character.remove_item(data_item, 1);
@@ -429,8 +434,8 @@ pub fn forge_character_equipment(
     let region = world_region_to_core(character.region);
     let astro = compute_astrology_bonuses(account);
 
-    let mut preservation_chance = region.city_production_preservation_bonus()
-        + astro.production_preservation_bonus;
+    let mut preservation_chance =
+        region.city_production_preservation_bonus() + astro.production_preservation_bonus;
     if has_checkpoint(account, recipe.profession, MasteryCheckpoint::Pct50) {
         preservation_chance += 0.10;
     }
@@ -440,8 +445,11 @@ pub fn forge_character_equipment(
         preservation_chance += 0.10;
     }
     if recipe.profession == ProfessionKind::AlchemyCrafting
-        && (has_checkpoint(account, ProfessionKind::Woodcutting, MasteryCheckpoint::Pct95)
-            || has_checkpoint(account, ProfessionKind::Herbalism, MasteryCheckpoint::Pct95))
+        && (has_checkpoint(
+            account,
+            ProfessionKind::Woodcutting,
+            MasteryCheckpoint::Pct95,
+        ) || has_checkpoint(account, ProfessionKind::Herbalism, MasteryCheckpoint::Pct95))
     {
         preservation_chance += 0.10;
     }
@@ -556,8 +564,13 @@ pub fn enchant_character_slot(
     migrate_legacy_weapon_if_needed(character);
 
     let stock = character.inventory_stock_map();
-    let (previous_enchantment, cost, delta) =
-        enchant_loadout_slot(&mut character.equipment, slot, enchantment, character.orbs, &stock)?;
+    let (previous_enchantment, cost, delta) = enchant_loadout_slot(
+        &mut character.equipment,
+        slot,
+        enchantment,
+        character.orbs,
+        &stock,
+    )?;
 
     character.remove_orbs(cost.orbs);
     let materials_spent = remove_material_specs(character, cost.materials)?;
@@ -623,10 +636,9 @@ pub fn compare_item_with_loadout(
         (r.slot, EquippedItem::Relic(r))
     } else if let Some(idx) = find_best_upgraded_gear_index(&character.upgraded_gear, query) {
         let g = character.upgraded_gear[idx].clone();
-        let slot = g
-            .definition()
-            .map(|d| d.slot)
-            .ok_or_else(|| EquipmentServiceError::Core(EquipmentError::NotFound(query.to_string())))?;
+        let slot = g.definition().map(|d| d.slot).ok_or_else(|| {
+            EquipmentServiceError::Core(EquipmentError::NotFound(query.to_string()))
+        })?;
         (slot, EquippedItem::Standard(g))
     } else {
         let def = find_catalog_equipment_matching(query).ok_or_else(|| {
@@ -665,11 +677,19 @@ pub fn format_cost_items(materials: &[etheris_core::ItemStackSpec]) -> String {
 }
 
 pub fn format_refine_cost(cost: &RefineCost) -> String {
-    format!("**{} ◎** + {}", cost.orbs, format_cost_items(cost.materials))
+    format!(
+        "**{} ◎** + {}",
+        cost.orbs,
+        format_cost_items(cost.materials)
+    )
 }
 
 pub fn format_enchant_cost(cost: &EnchantCost) -> String {
-    format!("**{} ◎** + {}", cost.orbs, format_cost_items(cost.materials))
+    format!(
+        "**{} ◎** + {}",
+        cost.orbs,
+        format_cost_items(cost.materials)
+    )
 }
 
 #[cfg(test)]
@@ -728,8 +748,12 @@ mod tests {
             WeaponKind::ScorpionFang,
         ] {
             let item = items::get_item_by_weapon(wk);
-            let def = get_equipment(item.identifier)
-                .unwrap_or_else(|| panic!("Legacy weapon '{}' missing from ALL_EQUIPMENT", item.identifier));
+            let def = get_equipment(item.identifier).unwrap_or_else(|| {
+                panic!(
+                    "Legacy weapon '{}' missing from ALL_EQUIPMENT",
+                    item.identifier
+                )
+            });
             assert_eq!(def.slot, EquipmentSlot::MainHand);
         }
 
@@ -833,7 +857,8 @@ mod tests {
         ch.add_item(items::material::COPPER_BAR, 20, None);
         ch.add_item(items::material::PLANK, 10, None);
 
-        let report = forge_character_equipment(&mut ch, &mut acc, "Broquel de Cobre", 10, 42).unwrap();
+        let report =
+            forge_character_equipment(&mut ch, &mut acc, "Broquel de Cobre", 10, 42).unwrap();
         assert_eq!(report.quantity_forged, 10);
         assert_eq!(report.profession, ProfessionKind::Smithing);
         assert!(report.xp_gained >= 480);
@@ -841,7 +866,11 @@ mod tests {
         assert!(ch.professions.xp(ProfessionKind::Smithing) > 0);
         assert!(etheris_core::pool_xp(&acc, ProfessionKind::Smithing) > 0);
 
-        let total_bars_spent = report.consumed_items.get("copper_bar").copied().unwrap_or(0);
+        let total_bars_spent = report
+            .consumed_items
+            .get("copper_bar")
+            .copied()
+            .unwrap_or(0);
         assert_eq!(total_bars_spent, (10 - report.preserved_cycles) * 2);
         assert!(
             total_bars_spent <= 20,
@@ -858,7 +887,9 @@ mod tests {
         // Fail without orbs/materials
         assert!(matches!(
             refine_character_slot(&mut ch, EquipmentSlot::Chest),
-            Err(EquipmentServiceError::Core(EquipmentError::InsufficientOrbs { .. }))
+            Err(EquipmentServiceError::Core(
+                EquipmentError::InsufficientOrbs { .. }
+            ))
         ));
 
         ch.add_orbs(1000);
@@ -885,7 +916,10 @@ mod tests {
         let mut ch = test_char();
         let mut acc = AccountState::new("100".into());
 
-        for (i, boss) in ["garhyan", "agorath", "orsinium", "ethria"].iter().enumerate() {
+        for (i, boss) in ["garhyan", "agorath", "orsinium", "ethria"]
+            .iter()
+            .enumerate()
+        {
             let r = create_boss_relic(boss, format!("r_{i}")).unwrap();
             ch.relic_bag.push(r);
         }
@@ -897,7 +931,10 @@ mod tests {
         assert_eq!(ch.relic_bag.len(), 1);
 
         let full_err = deposit_relic_to_vault(&mut ch, &mut acc, "1").unwrap_err();
-        assert_eq!(full_err, EquipmentServiceError::Lineage(LineageError::VaultFull));
+        assert_eq!(
+            full_err,
+            EquipmentServiceError::Lineage(LineageError::VaultFull)
+        );
         assert_eq!(ch.relic_bag.len(), 1); // rollback/no mutation
 
         let withdrawn = withdraw_relic_from_vault(&mut ch, &mut acc, 2).unwrap();

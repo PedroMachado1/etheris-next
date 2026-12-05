@@ -13,7 +13,9 @@ pub async fn relics(
     #[description("Ação desejada: ver (padrão), guardar ou retirar")]
     action: Option<String>,
     #[rename("alvo")]
-    #[description("Para guardar: índice (#1) ou nome da relíquia; para retirar: slot do baú (1 a 3)")]
+    #[description(
+        "Para guardar: índice (#1) ou nome da relíquia; para retirar: slot do baú (1 a 3)"
+    )]
     target: Option<String>,
 ) -> anyhow::Result<()> {
     let author = ctx.author().await?;
@@ -99,7 +101,10 @@ pub async fn relics(
             return Ok(());
         };
 
-        let cleaned = target_str.trim().strip_prefix('#').unwrap_or(target_str.trim());
+        let cleaned = target_str
+            .trim()
+            .strip_prefix('#')
+            .unwrap_or(target_str.trim());
         let Ok(slot_num) = cleaned.parse::<usize>() else {
             ctx.reply(
                 Response::new_user_reply(
@@ -201,10 +206,7 @@ pub async fn relics(
                 format!("{}{stats_line}", relic.passive_description),
             );
         } else {
-            embed = embed.add_not_inlined_field(
-                format!("Baú #{}", slot + 1),
-                "*[Slot Vazio]*",
-            );
+            embed = embed.add_not_inlined_field(format!("Baú #{}", slot + 1), "*[Slot Vazio]*");
         }
     }
 

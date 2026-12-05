@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
+use anyhow::Context;
 use etheris_commands::{parse_user_character, COMMANDS};
-use etheris_common::config;
 use etheris_data::emojis;
 use etheris_database::{character_model::DeathCause, EtherisDatabase};
 use etheris_discord::{
@@ -121,14 +121,24 @@ pub async fn execute_command(
     }
 
     let result = command.run(ctx).await;
-    if result.is_err() {
-        eprintln!("[ERROR]\n{}", result.unwrap_err());
+    if let Err(err) = result {
+        tracing::error!(
+            command = %command_key,
+            user_id = %author.id,
+            error = %err,
+            "Command execution failed"
+        );
     }
 
     Ok(())
 }
 
-pub async fn register_commands(application_id: Id<ApplicationMarker>, client: Arc<EtherisClient>) {
+pub async fn register_commands(
+    application_id: Id<ApplicationMarker>,
+    client: Arc<EtherisClient>,
+    debug_mode: bool,
+    debug_guild_id: Option<u64>,
+) -> anyhow::Result<()> {
     let commands: Vec<CommandBuilder> = {
         let mut parent_commands: Vec<(String, CommandBuilder)> = Vec::new();
         let mut commands = Vec::new();
@@ -150,16 +160,14 @@ pub async fn register_commands(application_id: Id<ApplicationMarker>, client: Ar
 
         for (parent_name, command) in parent_commands.into_iter() {
             let parent_command = match commands
-                .iter_mut()
-                .find(|cmd| cmd.command.name == parent_name)
+                .iter()
+                .position(|cmd| cmd.command.name == parent_name)
             {
-                Some(command) => command,
+                Some(idx) => &mut commands[idx],
                 None => {
                     commands.push(CommandBuilder::new(application_id, &parent_name, "Group"));
-                    commands
-                        .iter_mut()
-                        .find(|cmd| cmd.command.name == parent_name)
-                        .unwrap()
+                    let idx = commands.len() - 1;
+                    &mut commands[idx]
                 }
             };
 
@@ -183,53 +191,67 @@ pub async fn register_commands(application_id: Id<ApplicationMarker>, client: Ar
         commands
     };
 
-    let guild_id = match config::DEBUG {
-        true => Some(Id::new(config::DEBUG_GUILD_ID)),
-        false => None,
+    let guild_id = if debug_mode {
+        if let Some(id) = debug_guild_id {
+            Some(Id::new(id))
+        } else {
+            tracing::warn!(
+                "ETHERIS_DEBUG=true without DEBUG_GUILD_ID; registering commands globally"
+            );
+            None
+        }
+    } else {
+        None
     };
+
+    let api_commands = commands
+        .into_iter()
+        .map(|mut c| {
+            if let Some(guild_id) = guild_id {
+                c = c.clone().set_guild_id(guild_id);
+            }
+
+            let build = c.build();
+            tracing::debug!(command = %build.name, debug = debug_mode, "Prepared slash command");
+
+            build
+        })
+        .collect::<Vec<ApiCommand>>();
+
+    tracing::info!(
+        count = api_commands.len(),
+        debug = debug_mode,
+        guild_id = ?guild_id,
+        "Registering Discord slash commands"
+    );
 
     register_http_commands(
         guild_id,
-        commands
-            .into_iter()
-            .map(|mut c| {
-                if let Some(guild_id) = guild_id {
-                    c = c.clone().set_guild_id(guild_id);
-                }
-
-                let build = c.build();
-                println!(
-                    "Registering command {}{}",
-                    build.name,
-                    if config::DEBUG { " (DEBUG)" } else { "" }
-                );
-
-                build
-            })
-            .collect::<Vec<ApiCommand>>()
-            .as_slice(),
+        &api_commands,
         client.http.interaction(application_id),
     )
-    .await;
+    .await
 }
 
 async fn register_http_commands<'a>(
     guild_id: Option<Id<GuildMarker>>,
     commands: &[ApiCommand],
     interaction: InteractionClient<'a>,
-) {
+) -> anyhow::Result<()> {
     match guild_id {
         Some(guild_id) => {
             interaction
                 .set_guild_commands(guild_id, commands)
                 .await
-                .expect("Failed to register guild commands");
+                .context("failed to register guild commands")?;
         }
-        _ => {
+        None => {
             interaction
                 .set_global_commands(commands)
                 .await
-                .expect("Failed to register global commands");
+                .context("failed to register global commands")?;
         }
-    };
+    }
+
+    Ok(())
 }

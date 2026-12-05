@@ -26,7 +26,7 @@ pub async fn tutorial(mut ctx: CommandContext) -> anyhow::Result<()> {
 
     let fifth_page = EmbedBuilder::new_common()
         .set_author_to_user(&author)
-        .set_description("## 🌟 Etheris 2.0 — Novos Pilares\n**/idle** (`iniciar`/`status`/`resgatar`/`parar`), **/profissoes**, **/maestria** — progrida offline nas 9 profissões por bioma e desbloqueie marcos de Maestria.\n**/equipamentos**, **/forjar**, **/refinar**, **/equipar**, **/desequipar** — monte sua build em 8 slots e preserve drops de Boss em **/reliquias**.\n**/dungeon**, **/slayer**, **/bencaos**, **/autofarm** — enfrente Dungeons multi-ondas, contratos Slayer, use Bênçãos de Éter e farme com segurança pós-1ª vitória.\n**/quests**, **/bestiario**, **/linhagem**, **/log** — missões formais de mundo/bosses, catálogo completo de criaturas/lore, upgrades permanentes de Linhagem e histórico de eventos.")
+        .set_description("## 🌟 Etheris Next — Novos Pilares\n**/idle** (`iniciar`/`status`/`resgatar`/`parar`), **/profissoes**, **/maestria** — progrida offline nas 9 profissões por bioma e desbloqueie marcos de Maestria.\n**/equipamentos**, **/forjar**, **/refinar**, **/equipar**, **/desequipar** — monte sua build em 8 slots e preserve drops de Boss em **/reliquias**.\n**/dungeon**, **/slayer**, **/bencaos**, **/autofarm** — enfrente Dungeons multi-ondas, contratos Slayer, use Bênçãos de Éter e farme com segurança pós-1ª vitória.\n**/quests**, **/bestiario**, **/linhagem**, **/log** — missões formais de mundo/bosses, catálogo completo de criaturas/lore, upgrades permanentes de Linhagem e histórico de eventos.")
         .add_footer_text("Etheris possui faixa etária de 16+ anos.");
 
     let pages = vec![first_page, second_page, third_page, fourth_page, fifth_page];

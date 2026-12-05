@@ -15,7 +15,9 @@ etheris_database = { path = "../etheris_database" }
 etheris_data = { path = "../etheris_data" }
 
 dotenv = "0.15.0"
-tokio = { version = "1.32.0", features = ["rt", "rt-multi-thread", "macros"] }
+tokio = { workspace = true, features = ["rt", "rt-multi-thread", "macros", "signal"] }
 tokio-stream = "0.1.14"
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
 
 anyhow = { workspace = true }

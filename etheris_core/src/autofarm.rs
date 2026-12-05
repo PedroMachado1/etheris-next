@@ -237,8 +237,7 @@ struct SplitMix64 {
 
 impl SplitMix64 {
     fn from_seed(started_ms: i64, settled_ms: i64, target_key: &str) -> Self {
-        let mut seed = (started_ms as u64)
-            .rotate_left(13)
+        let mut seed = (started_ms as u64).rotate_left(13)
             ^ (settled_ms as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15)
             ^ fnv1a_64(target_key.as_bytes());
         if seed == 0 {
@@ -525,10 +524,10 @@ pub fn settle_autofarm_session(
     let target = &session_snapshot.target;
     let metrics = compute_autofarm_metrics(player, target);
 
-    let safe_floor =
-        (((player.max_resistance as f64) * (session_snapshot.safety_threshold_pct as f64 / 100.0))
-            .round() as i32)
-            .max(1);
+    let safe_floor = (((player.max_resistance as f64)
+        * (session_snapshot.safety_threshold_pct as f64 / 100.0))
+        .round() as i32)
+        .max(1);
 
     let mut rng = SplitMix64::from_seed(
         session_snapshot.started_at.timestamp_millis(),
@@ -563,8 +562,7 @@ pub fn settle_autofarm_session(
             safe_floor,
         });
     } else {
-        let max_kills =
-            (effective_elapsed_seconds as u64) / metrics.seconds_per_kill.max(1);
+        let max_kills = (effective_elapsed_seconds as u64) / metrics.seconds_per_kill.max(1);
 
         'kills: for _ in 0..max_kills {
             for _turn in 0..metrics.turns_per_kill {
@@ -678,13 +676,17 @@ pub fn settle_autofarm_session(
             };
             orbs_gained = orbs_gained.saturating_add(kill_orbs.max(0));
 
-            let kill_xp = rng.range_i64(target.xp_range.0 as i64, target.xp_range.1 as i64).max(0) as u64;
+            let kill_xp = rng
+                .range_i64(target.xp_range.0 as i64, target.xp_range.1 as i64)
+                .max(0) as u64;
             xp_gained = xp_gained.saturating_add(kill_xp);
             total_style_xp = total_style_xp.saturating_add(kill_xp.max(10));
 
             for drop in &target.drops {
                 let effective_chance = if session_snapshot.risky_mode {
-                    drop.chance_pct.saturating_add(RISKY_DROP_BONUS_PCT).min(100)
+                    drop.chance_pct
+                        .saturating_add(RISKY_DROP_BONUS_PCT)
+                        .min(100)
                 } else {
                     drop.chance_pct.min(100)
                 };
@@ -698,10 +700,7 @@ pub fn settle_autofarm_session(
 
             if let Some(boss_key) = &target.relic_boss_key {
                 let relic_chance = if session_snapshot.risky_mode {
-                    target
-                        .relic_drop_chance_pct
-                        .saturating_add(5)
-                        .min(100)
+                    target.relic_drop_chance_pct.saturating_add(5).min(100)
                 } else {
                     target.relic_drop_chance_pct.min(100)
                 };
@@ -886,21 +885,13 @@ mod tests {
         // Lethal enemy fails in safe mode
         let lethal = mock_target("dragon", 180, 300);
         record_bestiary_victory(&mut acc, "dragon", now, &[], true);
-        let err_lethal = start_autofarm_session(
-            &acc,
-            player,
-            lethal,
-            100,
-            50,
-            None,
-            0,
-            0,
-            30,
-            false,
-            now,
-        )
-        .unwrap_err();
-        assert!(matches!(err_lethal, AutoFarmError::LethalThreatOnStart { .. }));
+        let err_lethal =
+            start_autofarm_session(&acc, player, lethal, 100, 50, None, 0, 0, 30, false, now)
+                .unwrap_err();
+        assert!(matches!(
+            err_lethal,
+            AutoFarmError::LethalThreatOnStart { .. }
+        ));
     }
 
     #[test]
@@ -978,20 +969,8 @@ mod tests {
             t0,
         )
         .unwrap();
-        let (s_risky, _) = start_autofarm_session(
-            &acc,
-            p,
-            t,
-            300,
-            50,
-            None,
-            0,
-            0,
-            30,
-            true,
-            t0,
-        )
-        .unwrap();
+        let (s_risky, _) =
+            start_autofarm_session(&acc, p, t, 300, 50, None, 0, 0, 30, true, t0).unwrap();
 
         let mut a1 = Some(s_safe);
         let mut st1 = CharacterCombatStyles::default();

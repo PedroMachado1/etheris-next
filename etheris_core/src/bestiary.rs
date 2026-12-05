@@ -2,9 +2,7 @@ use std::fmt::Display;
 
 use etheris_common::clear_string;
 
-use crate::{
-    account::AccountState, dungeons::dungeon_bestiary_key, event_log::EventLogKind,
-};
+use crate::{account::AccountState, dungeons::dungeon_bestiary_key, event_log::EventLogKind};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum BestiaryCategory {
@@ -208,7 +206,11 @@ pub fn record_lore_discovery(
     lore_id: &str,
     display_title: &str,
 ) -> bool {
-    if account.discovered_lore.iter().any(|existing| existing == lore_id) {
+    if account
+        .discovered_lore
+        .iter()
+        .any(|existing| existing == lore_id)
+    {
         return false;
     }
 

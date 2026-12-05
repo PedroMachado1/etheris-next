@@ -278,9 +278,7 @@ impl BattleController {
                     let should_drop = is_first_kill || self.battle.rng.gen_bool(0.25);
                     if should_drop {
                         let key = boss_kind_to_key(boss_kind);
-                        if let Some(relic) =
-                            create_boss_relic(key, ObjectId::new().to_hex())
-                        {
+                        if let Some(relic) = create_boss_relic(key, ObjectId::new().to_hex()) {
                             dropped_relics.push((boss_kind, relic));
                         }
                     }
@@ -377,9 +375,11 @@ impl BattleController {
                             if rep.newly_unlocked_autofarm {
                                 unlocked_autofarm_names.push(ename.clone());
                             }
-                            if let Some(slayer_rep) =
-                                record_character_slayer_kill(&mut character, &mut account.state, eid)
-                            {
+                            if let Some(slayer_rep) = record_character_slayer_kill(
+                                &mut character,
+                                &mut account.state,
+                                eid,
+                            ) {
                                 let coins = slayer_rep
                                     .coins_awarded
                                     .saturating_add(slayer_rep.streak_bonus_coins);
@@ -399,8 +399,12 @@ impl BattleController {
                                 }
                             }
 
-                            let mut q_updates =
-                                on_character_enemy_defeated(&mut character, &mut account.state, eid, now);
+                            let mut q_updates = on_character_enemy_defeated(
+                                &mut character,
+                                &mut account.state,
+                                eid,
+                                now,
+                            );
                             if let Some(bk) = boss_opt {
                                 q_updates.extend(on_character_boss_defeated(
                                     &mut character,
@@ -702,11 +706,9 @@ impl BattleController {
                 });
             }
 
-            character.stats.resistance = unscale_attribute_to_base(
-                fighter.resistance,
-                character.stats.resistance.max,
-            )
-            .into();
+            character.stats.resistance =
+                unscale_attribute_to_base(fighter.resistance, character.stats.resistance.max)
+                    .into();
             character.stats.vitality =
                 unscale_attribute_to_base(fighter.vitality, character.stats.vitality.max).into();
             character.stats.ether =

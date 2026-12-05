@@ -429,7 +429,7 @@ impl CharacterModel {
     }
 
     pub fn create_image_bufer(&self) -> Option<Vec<u8>> {
-        if self.user_id == config::BOT_ID {
+        if self.user_id == config::bot_id() {
             None
         } else {
             Some(etheris_util::character_image::generate_character_image_buffer(&self.appearance))
@@ -830,7 +830,10 @@ mod tests {
         let decoded: CharacterModel = bson::from_document(doc).unwrap();
         assert_eq!(decoded.professions, character.professions);
         assert_eq!(
-            decoded.active_idle.as_ref().map(|s| (&s.action_id, s.region)),
+            decoded
+                .active_idle
+                .as_ref()
+                .map(|s| (&s.action_id, s.region)),
             character
                 .active_idle
                 .as_ref()
@@ -971,15 +974,25 @@ mod tests {
         assert_eq!(decoded.active_blessings, character.active_blessings);
         assert_eq!(
             decoded.slayer.active_contract.as_ref().map(|c| &c.enemy_id),
-            character.slayer.active_contract.as_ref().map(|c| &c.enemy_id)
+            character
+                .slayer
+                .active_contract
+                .as_ref()
+                .map(|c| &c.enemy_id)
         );
         assert_eq!(decoded.slayer.coins, 75);
         assert_eq!(
-            decoded.active_dungeon.as_ref().map(|d| (&d.dungeon_id, d.current_wave)),
+            decoded
+                .active_dungeon
+                .as_ref()
+                .map(|d| (&d.dungeon_id, d.current_wave)),
             Some((&"rat_catacombs".to_string(), 1))
         );
         assert_eq!(
-            decoded.active_autofarm.as_ref().map(|a| &a.target.target_key),
+            decoded
+                .active_autofarm
+                .as_ref()
+                .map(|a| &a.target.target_key),
             Some(&"giant_rat".to_string())
         );
     }

@@ -1,9 +1,7 @@
 use std::time::Duration;
 
 use chrono::Utc;
-use etheris_core::{
-    dungeon_bestiary_key, find_dungeon_flexible, get_dungeon, ALL_DUNGEONS,
-};
+use etheris_core::{dungeon_bestiary_key, find_dungeon_flexible, get_dungeon, ALL_DUNGEONS};
 use etheris_data::items;
 use etheris_database::{
     combat_v2_service::{
@@ -461,7 +459,8 @@ pub async fn dungeon(
             let items_text = if chest.items_gained.is_empty() {
                 "Nenhum item extra.".to_string()
             } else {
-                chest.items_gained
+                chest
+                    .items_gained
                     .iter()
                     .map(|(id, qty)| {
                         items::get_item(id)

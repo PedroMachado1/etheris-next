@@ -80,8 +80,7 @@ const fn equip_item(
 pub const BRONZE_SWORD: Item = equip_item("bronze_sword", "Espada de Bronze", "⚔️", 420, 140);
 pub const STEEL_GREATSWORD: Item =
     equip_item("steel_greatsword", "Montante de Aço", "🗡️", 1450, 480);
-pub const ETHEREAL_BLADE: Item =
-    equip_item("ethereal_blade", "Lâmina Etérea", "⚔️", 6500, 2100);
+pub const ETHEREAL_BLADE: Item = equip_item("ethereal_blade", "Lâmina Etérea", "⚔️", 6500, 2100);
 pub const OAK_SHORTBOW: Item = equip_item("oak_shortbow", "Arco Curto de Carvalho", "🏹", 380, 125);
 pub const WILLOW_LONGBOW: Item =
     equip_item("willow_longbow", "Arco Longo de Salgueiro", "🏹", 1320, 440);

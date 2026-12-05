@@ -697,9 +697,7 @@ pub const ALL_RELIC_TEMPLATES: &[RelicTemplate] = &[
 ];
 
 pub fn get_boss_relic_template(boss_key: &str) -> Option<&'static RelicTemplate> {
-    ALL_RELIC_TEMPLATES
-        .iter()
-        .find(|t| t.boss_key == boss_key)
+    ALL_RELIC_TEMPLATES.iter().find(|t| t.boss_key == boss_key)
 }
 
 pub fn create_boss_relic(boss_key: &str, instance_id: String) -> Option<RelicInstance> {
@@ -2396,7 +2394,8 @@ pub fn refine_loadout_slot(
         _ => unreachable!(),
     };
     let next_level = current_level + 1;
-    let cost = refine_cost(tier, next_level).ok_or(EquipmentError::AlreadyMaxRefine(MAX_REFINE_LEVEL))?;
+    let cost =
+        refine_cost(tier, next_level).ok_or(EquipmentError::AlreadyMaxRefine(MAX_REFINE_LEVEL))?;
     check_costs(cost.orbs, cost.materials, available_orbs, stock)?;
 
     let before = loadout.total_stats();
@@ -2444,9 +2443,17 @@ mod tests {
         let mut ids = HashSet::new();
         let mut covered_slots = HashSet::new();
         for def in ALL_EQUIPMENT {
-            assert!(ids.insert(def.item_id), "Duplicate equipment id: {}", def.item_id);
+            assert!(
+                ids.insert(def.item_id),
+                "Duplicate equipment id: {}",
+                def.item_id
+            );
             assert!(def.tier >= 1 && def.tier <= 5);
-            assert!(!def.base_stats.is_zero(), "Gear {} has zero stats", def.item_id);
+            assert!(
+                !def.base_stats.is_zero(),
+                "Gear {} has zero stats",
+                def.item_id
+            );
             covered_slots.insert(def.slot);
         }
         assert_eq!(covered_slots.len(), EquipmentSlot::ALL.len());
@@ -2454,23 +2461,68 @@ mod tests {
 
     #[test]
     fn test_slot_and_enchantment_flexible_aliases() {
-        assert_eq!(EquipmentSlot::from_str_flexible("Mão Principal"), Some(EquipmentSlot::MainHand));
-        assert_eq!(EquipmentSlot::from_str_flexible("arma"), Some(EquipmentSlot::MainHand));
-        assert_eq!(EquipmentSlot::from_str_flexible("escudo"), Some(EquipmentSlot::OffHand));
-        assert_eq!(EquipmentSlot::from_str_flexible("Cabeça"), Some(EquipmentSlot::Head));
-        assert_eq!(EquipmentSlot::from_str_flexible("Peitoral"), Some(EquipmentSlot::Chest));
-        assert_eq!(EquipmentSlot::from_str_flexible("Calças"), Some(EquipmentSlot::Legs));
-        assert_eq!(EquipmentSlot::from_str_flexible("Botas"), Some(EquipmentSlot::Boots));
-        assert_eq!(EquipmentSlot::from_str_flexible("Anel"), Some(EquipmentSlot::Ring));
-        assert_eq!(EquipmentSlot::from_str_flexible("Amuleto"), Some(EquipmentSlot::Amulet));
+        assert_eq!(
+            EquipmentSlot::from_str_flexible("Mão Principal"),
+            Some(EquipmentSlot::MainHand)
+        );
+        assert_eq!(
+            EquipmentSlot::from_str_flexible("arma"),
+            Some(EquipmentSlot::MainHand)
+        );
+        assert_eq!(
+            EquipmentSlot::from_str_flexible("escudo"),
+            Some(EquipmentSlot::OffHand)
+        );
+        assert_eq!(
+            EquipmentSlot::from_str_flexible("Cabeça"),
+            Some(EquipmentSlot::Head)
+        );
+        assert_eq!(
+            EquipmentSlot::from_str_flexible("Peitoral"),
+            Some(EquipmentSlot::Chest)
+        );
+        assert_eq!(
+            EquipmentSlot::from_str_flexible("Calças"),
+            Some(EquipmentSlot::Legs)
+        );
+        assert_eq!(
+            EquipmentSlot::from_str_flexible("Botas"),
+            Some(EquipmentSlot::Boots)
+        );
+        assert_eq!(
+            EquipmentSlot::from_str_flexible("Anel"),
+            Some(EquipmentSlot::Ring)
+        );
+        assert_eq!(
+            EquipmentSlot::from_str_flexible("Amuleto"),
+            Some(EquipmentSlot::Amulet)
+        );
         assert_eq!(EquipmentSlot::from_str_flexible("invalido"), None);
 
-        assert_eq!(EnchantmentKind::from_str_flexible("Olho de Águia"), Some(EnchantmentKind::EagleEye));
-        assert_eq!(EnchantmentKind::from_str_flexible("feroz"), Some(EnchantmentKind::Fierce));
-        assert_eq!(EnchantmentKind::from_str_flexible("arcano"), Some(EnchantmentKind::Arcane));
-        assert_eq!(EnchantmentKind::from_str_flexible("Fortificado"), Some(EnchantmentKind::Fortified));
-        assert_eq!(EnchantmentKind::from_str_flexible("vital"), Some(EnchantmentKind::Vital));
-        assert_eq!(EnchantmentKind::from_str_flexible("astral"), Some(EnchantmentKind::Astral));
+        assert_eq!(
+            EnchantmentKind::from_str_flexible("Olho de Águia"),
+            Some(EnchantmentKind::EagleEye)
+        );
+        assert_eq!(
+            EnchantmentKind::from_str_flexible("feroz"),
+            Some(EnchantmentKind::Fierce)
+        );
+        assert_eq!(
+            EnchantmentKind::from_str_flexible("arcano"),
+            Some(EnchantmentKind::Arcane)
+        );
+        assert_eq!(
+            EnchantmentKind::from_str_flexible("Fortificado"),
+            Some(EnchantmentKind::Fortified)
+        );
+        assert_eq!(
+            EnchantmentKind::from_str_flexible("vital"),
+            Some(EnchantmentKind::Vital)
+        );
+        assert_eq!(
+            EnchantmentKind::from_str_flexible("astral"),
+            Some(EnchantmentKind::Astral)
+        );
     }
 
     #[test]
@@ -2482,7 +2534,10 @@ mod tests {
 
         for lv in 1..=MAX_REFINE_LEVEL {
             let scaled = base.scale_by_refine(lv);
-            assert!(scaled.defense > prev_def, "+{lv} defense must exceed previous");
+            assert!(
+                scaled.defense > prev_def,
+                "+{lv} defense must exceed previous"
+            );
             assert!(
                 scaled.combat_power_score() > prev_score,
                 "+{lv} combat score must increase"

@@ -1,6 +1,6 @@
 use etheris_core::{
-    actions_for_profession, compute_action_modifiers, get_action, node_mastery_level,
-    pool_percent, xp_to_next_level, ProfessionCategory, ProfessionKind, MAX_PROFESSION_LEVEL,
+    actions_for_profession, compute_action_modifiers, get_action, node_mastery_level, pool_percent,
+    xp_to_next_level, ProfessionCategory, ProfessionKind, MAX_PROFESSION_LEVEL,
 };
 use etheris_data::items;
 use etheris_database::idle_service::world_region_to_core;
@@ -205,9 +205,17 @@ pub async fn professions(
             character.name,
             character.professions.total_level()
         ))
-        .set_description(format!("{regional_bonus}\n⏳ **Idle Ativo:** {active_idle_text}"))
-        .add_not_inlined_field("Coleta (por bioma)", format_group(ProfessionCategory::Gathering))
-        .add_not_inlined_field("Produção (bônus nas cidades)", format_group(ProfessionCategory::Production))
+        .set_description(format!(
+            "{regional_bonus}\n⏳ **Idle Ativo:** {active_idle_text}"
+        ))
+        .add_not_inlined_field(
+            "Coleta (por bioma)",
+            format_group(ProfessionCategory::Gathering),
+        )
+        .add_not_inlined_field(
+            "Produção (bônus nas cidades)",
+            format_group(ProfessionCategory::Production),
+        )
         .add_not_inlined_field("Suporte Global", format_group(ProfessionCategory::Support))
         .add_footer_text("Use /profissoes profissao:<nome> para ver nós, receitas e maestrias");
 

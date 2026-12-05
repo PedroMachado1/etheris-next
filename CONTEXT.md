@@ -1,14 +1,15 @@
-# CONTEXT.md — Etheris 2.0 (`etheris-next`)
+# CONTEXT.md — Etheris Next (`etheris-next`)
 
 Guia de referência rápida para arquitetura, vocabulário de domínio, comandos e invariantes do projeto.  
-**Documento de Design completo:** [2026-12-05-etheris-2-design.md](file:///home/ubuntu/etheris-next/docs/superpowers/specs/2026-12-05-etheris-2-design.md)
+**Documento de Design da Revitalização:** [2026-12-05-etheris-2-design.md](file:///home/ubuntu/etheris-next/docs/superpowers/specs/2026-12-05-etheris-2-design.md)  
+**Design Ops & Rebrand (Frente 1):** [2026-12-05-frente-1-ops-rebrand-design.md](file:///home/ubuntu/etheris-next/docs/superpowers/specs/2026-12-05-frente-1-ops-rebrand-design.md)
 
 ---
 
 ## 1. Visão Geral
 
-**Etheris** é um bot de RPG textual para Discord em português escrito em **Rust (Edition 2021)** sobre `twilight-* 0.15.4`, `tokio` e `mongodb 2.8`.  
-A revitalização **Etheris 2.0** combina combate tático em turnos e permadeath roguelite com mecânicas de **Melvor Idle 1 e 2**, separando a lógica pura de jogo (`etheris_core`) dos adaptadores de interface (Discord hoje, futura API Web depois).
+**Etheris Next** é um bot de RPG textual para Discord em português escrito em **Rust (Edition 2021)** sobre `twilight-* 0.15.4`, `tokio` e `mongodb 2.8`.  
+A revitalização **Etheris Next** combina combate tático em turnos e permadeath roguelite com mecânicas de **Melvor Idle 1 e 2**, separando a lógica pura de jogo (`etheris_core`) dos adaptadores de interface (Discord hoje, futura API Web depois).
 
 ---
 
@@ -16,8 +17,8 @@ A revitalização **Etheris 2.0** combina combate tático em turnos e permadeath
 
 | Crate | Papel | Fronteira / Regra |
 |---|---|---|
-| `etheris_core` | Regras puras do Etheris 2.0: Conta/Linhagem & Upgrades (`lineage`), Herança, Baú de Relíquias, Event Log, Mundo/Biomas (`world`), 9 Profissões & Curva XP 1..99 (`professions`), Maestria/Pool 10/25/50/95%/Astrologia (`mastery`), Motor Determinístico Idle Offline (`idle`), Equipamentos 8 Slots/Forja/Refino/Encantamentos/Relíquias de Boss (`equipment`), Combate 2.0 (`combat_v2`), Dungeons multi-ondas (`dungeons`), Contratos Slayer (`slayer`), Auto-Farm determinístico (`autofarm`), Quests Formais (`quests`) e Bestiário/Códice de Lore (`bestiary`) | **100% puro**: nunca depende de `twilight-*`, `etheris_discord`, `etheris_framework` ou `etheris_data` |
-| `etheris_common` | Primitivas compartilhadas (`config`, `Color`, `Attribute`, `Probability`, `Pagination`, `Cache`, `calculate_power_level`, `clear_string`) | Sem regras de interface |
+| `etheris_core` | Regras puras do Etheris Next: Conta/Linhagem & Upgrades (`lineage`), Herança, Baú de Relíquias, Event Log, Mundo/Biomas (`world`), 9 Profissões & Curva XP 1..99 (`professions`), Maestria/Pool 10/25/50/95%/Astrologia (`mastery`), Motor Determinístico Idle Offline (`idle`), Equipamentos 8 Slots/Forja/Refino/Encantamentos/Relíquias de Boss (`equipment`), Combate 2.0 (`combat_v2`), Dungeons multi-ondas (`dungeons`), Contratos Slayer (`slayer`), Auto-Farm determinístico (`autofarm`), Quests Formais (`quests`) e Bestiário/Códice de Lore (`bestiary`) | **100% puro**: nunca depende de `twilight-*`, `etheris_discord`, `etheris_framework` ou `etheris_data` |
+| `etheris_common` | Primitivas compartilhadas (`config::RuntimeConfig`, `Color`, `Attribute`, `Probability`, `Pagination`, `Cache`, `calculate_power_level`, `clear_string`) | Sem regras de interface |
 | `etheris_data` | Dados estáticos do mundo: 144 itens (incluindo 42 equipamentos empilháveis com proteção Slayer, materiais, minérios, ervas, couros, comidas e poções), receitas, 8 armas legadas, 15 regiões (grid 3×5), 2 lojas (`Metrolis`, `SwordTown`), 43 `SkillKind`, 7 personalidades, 6 bosses, 33 PNGs de aparência embutidos | Sem I/O |
 | `etheris_database` | Persistência MongoDB (`AccountModel`, `CharacterModel`, `CooldownModel`), serviços transacionais de Idle (`idle_service`), Equipamentos/Forja/Refino/Relíquias (`equipment_service`), Combate 2.0/Dungeons/Slayer/Auto-Farm (`combat_v2_service`), Quests/Lore/Migração de tags (`quest_service`), caches LRU e repositórios | Depende do core/data, sem `twilight_gateway` |
 | `etheris_util` | Composição de retrato pixel-art 512×512 (`rayon` + `cached`), aparência aleatória e fórmulas de cura/éter | Sem estado global |
@@ -26,7 +27,7 @@ A revitalização **Etheris 2.0** combina combate tático em turnos e permadeath
 | `etheris_framework` | Trait `Command`, `CommandContext`, `OptionHandler`, `Response`, `EtherisClient`, `Watcher` (`twilight-standby`), confirmações e paginação | Deve constar em `[workspace] members` |
 | `etheris_macros` | Proc-macros `#[command]` e `#[derive(List)]` | Geração de boilerplate de slash commands |
 | `etheris_commands` | Definição e registro de todos os slash commands do Discord (`COMMANDS`, incluindo `/idle`, `/profissoes`, `/maestria`, `/log`, `/equipamentos`, `/forjar`, `/refinar`, `/equipar`, `/desequipar`, `/reliquias`, `/bencaos`, `/dungeon`, `/slayer`, `/autofarm`, `/quests`, `/bestiario` e upgrades em `/linhagem`) | Adaptador Discord; chama serviços de `etheris_core`/`etheris_database`/`etheris_rpg` |
-| `main` | Binário: `.env`, conexão MongoDB, shard gateway, loop de recarga (15s), registro e despacho de comandos | Ponto de entrada |
+| `main` | Binário: leitura opcional de `.env`, `RuntimeConfig`, `tracing`, conexão MongoDB, shard gateway, loop de recarga (15s), shutdown gracioso e despacho de comandos | Ponto de entrada |
 
 ---
 
@@ -54,17 +55,25 @@ A revitalização **Etheris 2.0** combina combate tático em turnos e permadeath
 ## 4. Comandos de Build, Teste & Lint
 
 ```bash
-cargo check --workspace
+cargo fmt --all -- --check
+cargo check --workspace --all-targets
 cargo test --workspace
-cargo fmt --check
+cargo clippy --workspace --all-targets
 ```
 
 ---
 
-## 5. Variáveis de Ambiente (`.env`)
+## 5. Variáveis de Ambiente (`etheris_common::config::RuntimeConfig`)
 
-- `DISCORD_TOKEN` (ou `DEBUG_DISCORD_TOKEN` quando `etheris_common::config::DEBUG == true`)
-- `DATABASE_URI` (string de conexão MongoDB; seleciona `etheris_v2_debug` ou `etheris_v2_release`)
+Veja [`.env.example`](file:///home/ubuntu/etheris-next/.env.example):
+- `ETHERIS_DEBUG`: booleano (`false` padrão). Ativa modo debug.
+- `DISCORD_TOKEN`: token do bot Discord (obrigatório em release; fallback de `DEBUG_DISCORD_TOKEN` em debug).
+- `DEBUG_DISCORD_TOKEN`: token prioritário quando `ETHERIS_DEBUG=true`.
+- `DATABASE_URI`: string de conexão MongoDB (obrigatória).
+- `DATABASE_NAME`: sobrescreve o nome padrão do banco (`etheris_next_debug` ou `etheris_next_release`).
+- `BOT_ID`: ID do bot usado para ignorar composição de avatar do próprio bot (padrão `1195306808860999680`).
+- `DEBUG_GUILD_ID`: ID numérico da guilda de debug para registro rápido de comandos quando `ETHERIS_DEBUG=true`.
+- `RUST_LOG`: filtro do `tracing-subscriber` (padrão `info` em release, `info,etheris=debug,main=debug` em debug).
 
 ---
 

@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 
 use etheris_core::{IdleSettlementReport, IdleStopReason};
-use etheris_database::idle_service::core_region_to_world;
 use etheris_data::items;
+use etheris_database::idle_service::core_region_to_world;
 
 use crate::{prelude::*, CommandMap};
 
@@ -95,7 +95,10 @@ pub(crate) fn build_settlement_embed(
     embed = embed.add_inlined_field("Itens Produzidos", format_item_map(&report.produced_items));
 
     if !report.consumed_items.is_empty() {
-        embed = embed.add_inlined_field("Insumos Consumidos", format_item_map(&report.consumed_items));
+        embed = embed.add_inlined_field(
+            "Insumos Consumidos",
+            format_item_map(&report.consumed_items),
+        );
     }
 
     let level_text = if report.level_after > report.level_before {

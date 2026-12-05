@@ -27,10 +27,7 @@ mod tests {
     #[test]
     fn test_account_model_bson_roundtrip() {
         let mut model = AccountModel::new("user_42".into());
-        model
-            .state
-            .unlocked_recipes
-            .push("bread".to_string());
+        model.state.unlocked_recipes.push("bread".to_string());
         let relic = etheris_core::create_boss_relic("ethria", "ethria_vault_1".into()).unwrap();
         etheris_core::store_relic(&mut model.state, relic).unwrap();
         let doc = bson::to_document(&model).unwrap();

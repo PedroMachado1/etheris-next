@@ -51,8 +51,11 @@ pub async fn mastery(
 
         let Some(prof) = ProfessionKind::from_str_flexible(prof_str) else {
             ctx.reply(
-                Response::new_user_reply(&author, format!("profissão `{prof_str}` não encontrada."))
-                    .add_emoji_prefix(emojis::ERROR),
+                Response::new_user_reply(
+                    &author,
+                    format!("profissão `{prof_str}` não encontrada."),
+                )
+                .add_emoji_prefix(emojis::ERROR),
             )
             .await?;
             return Ok(());
@@ -106,10 +109,8 @@ pub async fn mastery(
                     msg.push_str(&format!("\n⚠️ **Atenção:** este gasto desativou temporariamente o(s) marco(s): **{lost}**."));
                 }
 
-                ctx.reply(
-                    Response::new_user_reply(&author, msg).add_emoji_prefix(emojis::SUCCESS),
-                )
-                .await?;
+                ctx.reply(Response::new_user_reply(&author, msg).add_emoji_prefix(emojis::SUCCESS))
+                    .await?;
             }
             Err(err) => {
                 ctx.reply(
@@ -125,8 +126,11 @@ pub async fn mastery(
     if let Some(prof_str) = profession_input {
         let Some(prof) = ProfessionKind::from_str_flexible(&prof_str) else {
             ctx.reply(
-                Response::new_user_reply(&author, format!("profissão `{prof_str}` não encontrada."))
-                    .add_emoji_prefix(emojis::ERROR),
+                Response::new_user_reply(
+                    &author,
+                    format!("profissão `{prof_str}` não encontrada."),
+                )
+                .add_emoji_prefix(emojis::ERROR),
             )
             .await?;
             return Ok(());

@@ -27,12 +27,7 @@ pub enum MasteryCheckpoint {
 }
 
 impl MasteryCheckpoint {
-    pub const ALL: [MasteryCheckpoint; 4] = [
-        Self::Pct10,
-        Self::Pct25,
-        Self::Pct50,
-        Self::Pct95,
-    ];
+    pub const ALL: [MasteryCheckpoint; 4] = [Self::Pct10, Self::Pct25, Self::Pct50, Self::Pct95];
 
     pub const fn percent(self) -> u8 {
         match self {
@@ -57,9 +52,7 @@ impl MasteryCheckpoint {
             Self::Pct10 => "+5% de XP na profissão",
             Self::Pct25 => "+5% de velocidade nas ações da profissão",
             Self::Pct50 => match profession.category() {
-                ProfessionCategory::Production => {
-                    "+10% de chance de preservar insumos na produção"
-                }
+                ProfessionCategory::Production => "+10% de chance de preservar insumos na produção",
                 ProfessionCategory::Gathering | ProfessionCategory::Support => {
                     "+10% de chance de drop dobrado"
                 }
@@ -79,9 +72,7 @@ impl MasteryCheckpoint {
                 ProfessionKind::Smithing => {
                     "Sinergia: +10% velocidade em Mineração e Corte de Madeira"
                 }
-                ProfessionKind::Cooking => {
-                    "Sinergia: +10% velocidade em Pesca e Rastreio & Caça"
-                }
+                ProfessionKind::Cooking => "Sinergia: +10% velocidade em Pesca e Rastreio & Caça",
                 ProfessionKind::AlchemyCrafting => {
                     "Sinergia: +15% XP de Maestria em Herborismo e Astrologia"
                 }
@@ -149,11 +140,7 @@ pub fn has_checkpoint(
     pool_percent(account, profession) + 1e-9 >= checkpoint.percent() as f64
 }
 
-pub fn node_mastery_xp(
-    account: &AccountState,
-    profession: ProfessionKind,
-    action_id: &str,
-) -> u64 {
+pub fn node_mastery_xp(account: &AccountState, profession: ProfessionKind, action_id: &str) -> u64 {
     account
         .mastery
         .get(profession.key())
@@ -407,15 +394,12 @@ pub fn compute_astrology_bonuses(account: &AccountState) -> AstrologyBonuses {
 
 pub fn effective_offline_cap_hours(account: &AccountState) -> u32 {
     let astro = compute_astrology_bonuses(account);
-    let astro_pool_hours = if has_checkpoint(
-        account,
-        ProfessionKind::Astrology,
-        MasteryCheckpoint::Pct95,
-    ) {
-        2
-    } else {
-        0
-    };
+    let astro_pool_hours =
+        if has_checkpoint(account, ProfessionKind::Astrology, MasteryCheckpoint::Pct95) {
+            2
+        } else {
+            0
+        };
 
     BASE_OFFLINE_HOURS
         .saturating_add(account.lineage_bonuses.extra_offline_hours)
@@ -448,8 +432,10 @@ pub fn compute_action_modifiers(
         speed_reduction += 0.015;
     }
 
-    let mut xp_multiplier = 1.0 + account.lineage_bonuses.xp_multiplier_bonus + astro.global_xp_bonus;
-    let mut mastery_xp_multiplier = 1.0 + astro.global_mastery_xp_bonus + (node_lv / 10) as f64 * 0.02;
+    let mut xp_multiplier =
+        1.0 + account.lineage_bonuses.xp_multiplier_bonus + astro.global_xp_bonus;
+    let mut mastery_xp_multiplier =
+        1.0 + astro.global_mastery_xp_bonus + (node_lv / 10) as f64 * 0.02;
 
     let mut preservation_chance = if action.inputs.is_empty() {
         0.0
@@ -486,8 +472,11 @@ pub fn compute_action_modifiers(
     {
         preservation_chance += 0.10;
     }
-    if has_checkpoint(account, ProfessionKind::Woodcutting, MasteryCheckpoint::Pct95)
-        && prof == ProfessionKind::AlchemyCrafting
+    if has_checkpoint(
+        account,
+        ProfessionKind::Woodcutting,
+        MasteryCheckpoint::Pct95,
+    ) && prof == ProfessionKind::AlchemyCrafting
     {
         preservation_chance += 0.10;
     }
@@ -502,7 +491,10 @@ pub fn compute_action_modifiers(
         preservation_chance += 0.10;
     }
     if has_checkpoint(account, ProfessionKind::Hunting, MasteryCheckpoint::Pct95)
-        && matches!(prof, ProfessionKind::Cooking | ProfessionKind::AlchemyCrafting)
+        && matches!(
+            prof,
+            ProfessionKind::Cooking | ProfessionKind::AlchemyCrafting
+        )
     {
         speed_reduction += 0.10;
     }
@@ -599,10 +591,26 @@ mod tests {
 
         // Give enough node XP so pool crosses 10% (which requires node_xp * 0.25 >= 10% of max_pool)
         let needed_node_xp = (max_mining / 10) * 4;
-        let report = add_mastery_xp(&mut acc, ProfessionKind::Mining, "mine_copper", needed_node_xp);
-        assert_eq!(report.newly_unlocked_checkpoints, vec![MasteryCheckpoint::Pct10]);
-        assert!(has_checkpoint(&acc, ProfessionKind::Mining, MasteryCheckpoint::Pct10));
-        assert!(!has_checkpoint(&acc, ProfessionKind::Mining, MasteryCheckpoint::Pct25));
+        let report = add_mastery_xp(
+            &mut acc,
+            ProfessionKind::Mining,
+            "mine_copper",
+            needed_node_xp,
+        );
+        assert_eq!(
+            report.newly_unlocked_checkpoints,
+            vec![MasteryCheckpoint::Pct10]
+        );
+        assert!(has_checkpoint(
+            &acc,
+            ProfessionKind::Mining,
+            MasteryCheckpoint::Pct10
+        ));
+        assert!(!has_checkpoint(
+            &acc,
+            ProfessionKind::Mining,
+            MasteryCheckpoint::Pct25
+        ));
         assert_eq!(acc.event_log.entries().len(), 1);
 
         // Adding 1 more XP does not re-trigger Pct10

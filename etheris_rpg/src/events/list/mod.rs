@@ -227,7 +227,8 @@ fn test_all_6_bosses_reachable_quest_enemies_exist_and_boss_balance() {
 
     for quest in ALL_QUESTS {
         if let Some(boss_key) = quest.boss_encounter_key {
-            let boss = get_enemy_by_id(boss_key).expect("quest boss_encounter_key exists in ALL_ENEMIES");
+            let boss =
+                get_enemy_by_id(boss_key).expect("quest boss_encounter_key exists in ALL_ENEMIES");
             assert!(boss.boss.is_some());
         }
         for stage in quest.stages {

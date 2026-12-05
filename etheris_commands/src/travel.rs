@@ -223,8 +223,7 @@ pub async fn travel(mut ctx: CommandContext) -> anyhow::Result<()> {
                 } else {
                     travel_idle_note = format!(
                         "\n⏳ **Idle ({})** continua ativo em **{}**{city_note}.",
-                        report.action_name,
-                        region
+                        report.action_name, region
                     );
                 }
             }

@@ -38,8 +38,7 @@ pub async fn autofarm_stop(mut ctx: CommandContext) -> anyhow::Result<()> {
         }
         Err(err) => {
             ctx.reply(
-                Response::new_user_reply(&author, format!("{err}"))
-                    .add_emoji_prefix(emojis::ERROR),
+                Response::new_user_reply(&author, format!("{err}")).add_emoji_prefix(emojis::ERROR),
             )
             .await?;
         }

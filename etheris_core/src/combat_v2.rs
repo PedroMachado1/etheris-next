@@ -4,11 +4,7 @@ use chrono::{DateTime, Utc};
 use etheris_common::{clear_string, Attribute};
 use serde::{Deserialize, Serialize};
 
-use crate::{
-    account::AccountState,
-    equipment::CombatStyle,
-    professions::level_for_xp,
-};
+use crate::{account::AccountState, equipment::CombatStyle, professions::level_for_xp};
 
 pub const MAX_ACTIVE_BLESSINGS: usize = 2;
 
@@ -484,10 +480,7 @@ pub fn record_bestiary_victory(
     dropped_item_ids: &[String],
     unlock_autofarm: bool,
 ) -> BestiaryVictoryReport {
-    let entry = account
-        .bestiary
-        .entry(target_key.to_string())
-        .or_default();
+    let entry = account.bestiary.entry(target_key.to_string()).or_default();
 
     entry.kills = entry.kills.saturating_add(1);
     if entry.first_defeated_at.is_none() {
@@ -640,13 +633,7 @@ mod tests {
         assert_eq!(rep1.total_kills, 1);
         assert_eq!(rep1.new_discovered_drops.len(), 2);
 
-        let rep2 = record_bestiary_victory(
-            &mut acc,
-            "giant_rat",
-            now,
-            &["paper".into()],
-            true,
-        );
+        let rep2 = record_bestiary_victory(&mut acc, "giant_rat", now, &["paper".into()], true);
         assert!(!rep2.newly_unlocked_autofarm);
         assert_eq!(rep2.total_kills, 2);
         assert!(rep2.new_discovered_drops.is_empty());

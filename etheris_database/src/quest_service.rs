@@ -12,8 +12,7 @@ use etheris_core::{
 use etheris_data::{items, world::regions::WorldRegion, BossKind};
 
 use crate::{
-    character_model::CharacterModel,
-    equipment_service::boss_kind_to_key,
+    character_model::CharacterModel, equipment_service::boss_kind_to_key,
     idle_service::world_region_to_core,
 };
 
@@ -93,10 +92,7 @@ fn apply_updates_rewards(character: &mut CharacterModel, updates: &[QuestProgres
     }
 }
 
-pub fn ensure_legacy_tags_migrated(
-    character: &mut CharacterModel,
-    now: DateTime<Utc>,
-) -> usize {
+pub fn ensure_legacy_tags_migrated(character: &mut CharacterModel, now: DateTime<Utc>) -> usize {
     let legacy_tags: BTreeSet<String> = character.tags.iter().cloned().collect();
     let defeated_boss_keys: BTreeSet<String> = character
         .defeated_bosses
@@ -104,8 +100,12 @@ pub fn ensure_legacy_tags_migrated(
         .map(|b| boss_kind_to_key(*b).to_string())
         .collect();
 
-    let migrated =
-        migrate_legacy_tags_to_quests(&mut character.quests, &legacy_tags, &defeated_boss_keys, now);
+    let migrated = migrate_legacy_tags_to_quests(
+        &mut character.quests,
+        &legacy_tags,
+        &defeated_boss_keys,
+        now,
+    );
     if migrated > 0 {
         for tag in LEGACY_QUEST_TAGS {
             character.tags.remove(*tag);
@@ -198,8 +198,7 @@ pub fn on_character_enemy_defeated_many(
     count: u32,
     now: DateTime<Utc>,
 ) -> Vec<QuestProgressUpdate> {
-    let updates =
-        record_quest_enemy_kills(&mut character.quests, account, enemy_id, count, now);
+    let updates = record_quest_enemy_kills(&mut character.quests, account, enemy_id, count, now);
     apply_updates_rewards(character, &updates);
     updates
 }
@@ -408,7 +407,13 @@ mod tests {
         assert_eq!(ch.orbs, 1000);
 
         // Deliver Ethria Katana to Corlyn in Icefields
-        on_character_quest_event_flag(&mut ch, &mut acc, "corlyn_abnegation", "corlyn_accepted", now);
+        on_character_quest_event_flag(
+            &mut ch,
+            &mut acc,
+            "corlyn_abnegation",
+            "corlyn_accepted",
+            now,
+        );
         ch.add_item(items::tool::ETHRIA_KATANA, 1, None);
         ch.travel_to(WorldRegion::Icefields);
 
@@ -419,7 +424,9 @@ mod tests {
         assert!(corlyn_upd.completed.is_some());
         assert!(!ch.has_item(&items::tool::ETHRIA_KATANA, 1));
         assert_eq!(acc.lineage_points, 95);
-        assert!(acc.discovered_lore.contains(&"yiuricat_prophecy".to_string()));
+        assert!(acc
+            .discovered_lore
+            .contains(&"yiuricat_prophecy".to_string()));
 
         // Gen 2 completing boss_ethria_temple grants orbs/xp again, but 0 extra lineage_points
         let mut gen2 = test_char();
@@ -428,7 +435,14 @@ mod tests {
         gen2.visited_regions.insert(WorldRegion::Tenypt);
         start_character_quest(&mut gen2, &mut acc, "boss_ethria_temple", now, false).unwrap();
         let gen2_boss = on_character_boss_defeated(&mut gen2, &mut acc, "ethria", now);
-        assert_eq!(gen2_boss[0].completed.as_ref().unwrap().lineage_points_awarded, 0);
+        assert_eq!(
+            gen2_boss[0]
+                .completed
+                .as_ref()
+                .unwrap()
+                .lineage_points_awarded,
+            0
+        );
         assert_eq!(acc.lineage_points, 95);
     }
 

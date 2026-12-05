@@ -536,7 +536,9 @@ pub async fn tick_cycle(
                     triggered = true;
                 }
                 BattleAnomaly::FrostbiteAura => {
-                    if !f.anomaly_protections.contains(&BattleAnomaly::FrostbiteAura)
+                    if !f
+                        .anomaly_protections
+                        .contains(&BattleAnomaly::FrostbiteAura)
                         && f.body_immunities.get_resistance(ImmunityKind::Ice) < 0.8
                     {
                         if f.resistance.value > 1 {
@@ -571,7 +573,9 @@ pub async fn tick_cycle(
                     }
                 }
                 BattleAnomaly::ScorchingHeat => {
-                    if !f.anomaly_protections.contains(&BattleAnomaly::ScorchingHeat)
+                    if !f
+                        .anomaly_protections
+                        .contains(&BattleAnomaly::ScorchingHeat)
                         && f.body_immunities.get_resistance(ImmunityKind::Fire) < 0.8
                     {
                         let drain = ((f.ether.max as f64 * 0.15).round() as i32).max(2);
@@ -602,8 +606,7 @@ pub async fn tick_cycle(
                                 .add(regen);
                             triggered = true;
                         } else if f.boss.is_some() && f.resistance.value > 0 {
-                            let regen =
-                                ((f.resistance.max as f64 * 0.05).round() as i32).max(20);
+                            let regen = ((f.resistance.max as f64 * 0.05).round() as i32).max(20);
                             controller
                                 .battle
                                 .get_fighter_mut(fighter_index)

@@ -98,7 +98,9 @@ pub async fn refine(
         ctx.reply(
             Response::new_user_reply(
                 &author,
-                format!("slot `{slot_input}` inválido.\nSlots válidos: {valid}\n*(ou use `listar`)*"),
+                format!(
+                    "slot `{slot_input}` inválido.\nSlots válidos: {valid}\n*(ou use `listar`)*"
+                ),
             )
             .add_emoji_prefix(emojis::ERROR),
         )
@@ -187,7 +189,10 @@ pub async fn refine(
             let embed = EmbedBuilder::new_common()
                 .set_color(Color::LIGHT_YELLOW)
                 .set_author_to_user(&author)
-                .set_title(format!("🔨 Refino +{} — {}", outcome.new_level, outcome.item_label))
+                .set_title(format!(
+                    "🔨 Refino +{} — {}",
+                    outcome.new_level, outcome.item_label
+                ))
                 .set_description(format!(
                     "**Slot:** {} {}\n**Nível de Refino:** `+{} / +{}`",
                     outcome.slot.emoji(),
@@ -206,8 +211,7 @@ pub async fn refine(
         }
         Err(err) => {
             ctx.reply(
-                Response::new_user_reply(&author, format!("{err}"))
-                    .add_emoji_prefix(emojis::ERROR),
+                Response::new_user_reply(&author, format!("{err}")).add_emoji_prefix(emojis::ERROR),
             )
             .await?;
         }

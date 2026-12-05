@@ -155,13 +155,10 @@ pub fn rest_at_dungeon_checkpoint(
     let res_heal = ((character.stats.resistance.max as f64) * 0.35)
         .round()
         .max(1.0) as i32;
-    let eth_heal = ((character.stats.ether.max as f64) * 0.40)
-        .round()
-        .max(1.0) as i32;
+    let eth_heal = ((character.stats.ether.max as f64) * 0.40).round().max(1.0) as i32;
 
     let res_before = character.stats.resistance.value;
-    character.stats.resistance.value =
-        (res_before + res_heal).min(character.stats.resistance.max);
+    character.stats.resistance.value = (res_before + res_heal).min(character.stats.resistance.max);
     let resistance_healed = character.stats.resistance.value - res_before;
 
     let eth_before = character.stats.ether.value;
@@ -457,10 +454,7 @@ pub fn settle_character_autofarm(
             AutoFarmTargetKind::Dungeon => {
                 if let Some(dungeon_id) = snapshot.target.target_key.strip_prefix("dungeon:") {
                     crate::quest_service::on_character_dungeon_cleared(
-                        character,
-                        account,
-                        dungeon_id,
-                        now,
+                        character, account, dungeon_id, now,
                     );
                 }
             }
@@ -474,10 +468,7 @@ pub fn settle_character_autofarm(
                 );
                 if let Some(boss_key) = &snapshot.target.relic_boss_key {
                     crate::quest_service::on_character_boss_defeated(
-                        character,
-                        account,
-                        boss_key,
-                        now,
+                        character, account, boss_key, now,
                     );
                 }
             }
@@ -546,7 +537,8 @@ mod tests {
         let mut acc = AccountState::new("300".into());
         let now = Utc::now();
 
-        let contract = assign_character_slayer_contract(&mut ch, Some(SlayerTier::Easy), now).unwrap();
+        let contract =
+            assign_character_slayer_contract(&mut ch, Some(SlayerTier::Easy), now).unwrap();
         let eid = contract.enemy_id.clone();
         let req = contract.required_kills;
 
@@ -562,9 +554,10 @@ mod tests {
         assert_eq!(bought.item_id, "slayer_miasma_mask");
         assert!(ch.has_item(&items::equipment::SLAYER_MIASMA_MASK, 1));
 
-        let eq = crate::equipment_service::equip_character_item(&mut ch, "Máscara Anti-Miasma")
-            .unwrap();
-        assert!(effective_character_loadout(&ch).protects_against(etheris_core::BattleAnomaly::ToxicMiasma));
+        let eq =
+            crate::equipment_service::equip_character_item(&mut ch, "Máscara Anti-Miasma").unwrap();
+        assert!(effective_character_loadout(&ch)
+            .protects_against(etheris_core::BattleAnomaly::ToxicMiasma));
         assert_eq!(eq.slot, etheris_core::EquipmentSlot::Head);
     }
 

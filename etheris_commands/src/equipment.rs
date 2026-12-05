@@ -1,7 +1,5 @@
 use etheris_core::{EquipmentDelta, EquipmentSlot};
-use etheris_database::equipment_service::{
-    compare_item_with_loadout, effective_character_loadout,
-};
+use etheris_database::equipment_service::{compare_item_with_loadout, effective_character_loadout};
 
 use crate::prelude::*;
 
@@ -100,7 +98,11 @@ pub async fn equipment(
             }
             slot_lines.push(line);
         } else {
-            slot_lines.push(format!("{} **{}:** *[Vazio]*", slot.emoji(), slot.display_name()));
+            slot_lines.push(format!(
+                "{} **{}:** *[Vazio]*",
+                slot.emoji(),
+                slot.display_name()
+            ));
         }
     }
 

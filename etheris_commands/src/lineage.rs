@@ -25,9 +25,7 @@ pub async fn lineage(
             ctx.reply(
                 Response::new_user_reply(
                     &author,
-                    format!(
-                        "upgrade `{raw_upgrade}` inválido. Opções: `offline`, `xp`, `orbs`."
-                    ),
+                    format!("upgrade `{raw_upgrade}` inválido. Opções: `offline`, `xp`, `orbs`."),
                 )
                 .add_emoji_prefix(emojis::ERROR),
             )

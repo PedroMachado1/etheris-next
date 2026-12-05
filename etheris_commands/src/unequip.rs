@@ -67,8 +67,11 @@ pub async fn unequip(
         let outcomes = unequip_all_character_equipment(&mut character);
         if outcomes.is_empty() {
             ctx.reply(
-                Response::new_user_reply(&author, "nenhum dos 8 slots de equipamento está ocupado.")
-                    .add_emoji_prefix(emojis::ERROR),
+                Response::new_user_reply(
+                    &author,
+                    "nenhum dos 8 slots de equipamento está ocupado.",
+                )
+                .add_emoji_prefix(emojis::ERROR),
             )
             .await?;
             return Ok(());
@@ -76,18 +79,23 @@ pub async fn unequip(
         ctx.db().characters().save(character).await?;
         let removed_list = outcomes
             .iter()
-            .map(|o| format!("• {} **{}:** `{}`", o.slot.emoji(), o.slot.display_name(), o.removed_label))
+            .map(|o| {
+                format!(
+                    "• {} **{}:** `{}`",
+                    o.slot.emoji(),
+                    o.slot.display_name(),
+                    o.removed_label
+                )
+            })
             .collect::<Vec<_>>()
             .join("\n");
-        ctx.reply(
-            Response::from(
-                EmbedBuilder::new_common()
-                    .set_color(Color::ORANGE)
-                    .set_author_to_user(&author)
-                    .set_title("Equipamentos Desequipados")
-                    .set_description(removed_list),
-            ),
-        )
+        ctx.reply(Response::from(
+            EmbedBuilder::new_common()
+                .set_color(Color::ORANGE)
+                .set_author_to_user(&author)
+                .set_title("Equipamentos Desequipados")
+                .set_description(removed_list),
+        ))
         .await?;
         return Ok(());
     }
@@ -97,8 +105,11 @@ pub async fn unequip(
         let cosmetics = clear_cosmetics(&mut character);
         if eq_outcomes.is_empty() && cosmetics.is_empty() {
             ctx.reply(
-                Response::new_user_reply(&author, "você não possui nenhum equipamento ou cosmético equipado.")
-                    .add_emoji_prefix(emojis::ERROR),
+                Response::new_user_reply(
+                    &author,
+                    "você não possui nenhum equipamento ou cosmético equipado.",
+                )
+                .add_emoji_prefix(emojis::ERROR),
             )
             .await?;
             return Ok(());
@@ -107,7 +118,14 @@ pub async fn unequip(
 
         let mut parts = eq_outcomes
             .iter()
-            .map(|o| format!("• {} **{}:** `{}`", o.slot.emoji(), o.slot.display_name(), o.removed_label))
+            .map(|o| {
+                format!(
+                    "• {} **{}:** `{}`",
+                    o.slot.emoji(),
+                    o.slot.display_name(),
+                    o.removed_label
+                )
+            })
             .collect::<Vec<_>>();
         if !cosmetics.is_empty() {
             parts.push(format!("• 🎨 **Cosméticos:** `{}`", cosmetics.join(", ")));
@@ -117,7 +135,9 @@ pub async fn unequip(
             .set_author_to_user(&author)
             .set_title("Tudo Desequipado")
             .set_description(parts.join("\n"))
-            .add_footer_text("Peças evoluídas foram preservadas na reserva; base voltou ao /inventário.");
+            .add_footer_text(
+                "Peças evoluídas foram preservadas na reserva; base voltou ao /inventário.",
+            );
 
         ctx.reply(Response::from(embed)).await?;
         return Ok(());
@@ -147,18 +167,24 @@ pub async fn unequip(
             let embed = EmbedBuilder::new_common()
                 .set_color(Color::ORANGE)
                 .set_author_to_user(&author)
-                .set_title(format!("{} Slot Desequipado — {}", slot.emoji(), slot.display_name()))
+                .set_title(format!(
+                    "{} Slot Desequipado — {}",
+                    slot.emoji(),
+                    slot.display_name()
+                ))
                 .set_description(format!(
                     "**Removido:** `{}`\n*Devolvido ao inventário/reserva.*",
                     outcome.removed_label
                 ))
-                .add_not_inlined_field("Alteração de Atributos", format_delta_block(&outcome.delta));
+                .add_not_inlined_field(
+                    "Alteração de Atributos",
+                    format_delta_block(&outcome.delta),
+                );
             ctx.reply(Response::from(embed)).await?;
         }
         Err(err) => {
             ctx.reply(
-                Response::new_user_reply(&author, format!("{err}"))
-                    .add_emoji_prefix(emojis::ERROR),
+                Response::new_user_reply(&author, format!("{err}")).add_emoji_prefix(emojis::ERROR),
             )
             .await?;
         }

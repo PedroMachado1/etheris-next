@@ -20,7 +20,9 @@ fn resolve_food_for_autofarm(
         .and_then(|inv| items::get_item(&inv.identifier))
         .or_else(|| items::get_item(food_query.trim()))
         .or_else(|| items::get_item_by_name(food_query.trim()))
-        .ok_or_else(|| format!("comida `{food_query}` não encontrada no seu inventário ou catálogo!"))?;
+        .ok_or_else(|| {
+            format!("comida `{food_query}` não encontrada no seu inventário ou catálogo!")
+        })?;
 
     let Some(props) = resolved_item.consumption_properties else {
         return Err(format!(
@@ -229,8 +231,7 @@ pub async fn autofarm_start(
                 None => "\n🍖 **Auto-Eat:** Sem comida alocada".to_string(),
             };
             let safety_line = if risky_mode {
-                "\n☠️ **Proteção:** DESATIVADA (Modo Arriscado — Permadeath possível!)"
-                    .to_string()
+                "\n☠️ **Proteção:** DESATIVADA (Modo Arriscado — Permadeath possível!)".to_string()
             } else {
                 format!(
                     "\n🛡️ **Trava Permadeath:** Fuga automática em `{safety_threshold_pct}%` de Resistência ou se acabar comida"
@@ -259,8 +260,7 @@ pub async fn autofarm_start(
         }
         Err(err) => {
             ctx.send(
-                Response::new_user_reply(&author, format!("{err}"))
-                    .add_emoji_prefix(emojis::ERROR),
+                Response::new_user_reply(&author, format!("{err}")).add_emoji_prefix(emojis::ERROR),
             )
             .await?;
         }

@@ -150,7 +150,11 @@ pub async fn bestiario(
             }
 
             let mut embed = EmbedBuilder::new_common()
-                .set_color(if kills > 0 { Color::LIGHT_GREEN } else { Color::DARK_GRAY })
+                .set_color(if kills > 0 {
+                    Color::LIGHT_GREEN
+                } else {
+                    Color::DARK_GRAY
+                })
                 .set_author_to_user(&author)
                 .set_title(format!(
                     "📖 Bestiário — {}{}",
@@ -166,7 +170,10 @@ pub async fn bestiario(
                     .map(|dt| format!("<t:{}:d> (<t:{}:R>)", dt.timestamp(), dt.timestamp()))
                     .unwrap_or_else(|| "Registrada".to_string());
                 let autofarm_badge = if entry_ref.auto_farm_unlocked {
-                    format!("🔓 **Auto-Farm Desbloqueado** (`/autofarm iniciar alvo:{}`)", enemy.identifier)
+                    format!(
+                        "🔓 **Auto-Farm Desbloqueado** (`/autofarm iniciar alvo:{}`)",
+                        enemy.identifier
+                    )
                 } else {
                     "🔒 Auto-Farm bloqueado".to_string()
                 };
@@ -266,8 +273,8 @@ pub async fn bestiario(
                 .chest_drops
                 .iter()
                 .map(|d| {
-                    let discovered = entry
-                        .is_some_and(|e| e.discovered_drops.iter().any(|id| id == d.item_id));
+                    let discovered =
+                        entry.is_some_and(|e| e.discovered_drops.iter().any(|id| id == d.item_id));
                     let item_lbl = items::get_item(d.item_id)
                         .map(|i| format!("{} **{}**", i.emoji, i.display_name))
                         .unwrap_or_else(|| format!("`{}`", d.item_id));
@@ -441,11 +448,7 @@ pub async fn bestiario(
             let style = infer_enemy_combat_style(enemy);
             let boss_badge = if enemy.boss.is_some() { " 👑" } else { "" };
             let status = if kills > 0 {
-                format!(
-                    "✅ `{} abates`{}",
-                    kills,
-                    if af { " · 🤖" } else { "" }
-                )
+                format!("✅ `{} abates`{}", kills, if af { " · 🤖" } else { "" })
             } else {
                 "🔒 `Não derrotado`".to_string()
             };
@@ -468,7 +471,10 @@ pub async fn bestiario(
             | BestiaryCategory::Undiscovered
     ) {
         for dungeon in ALL_DUNGEONS {
-            let entry = account.state.bestiary.get(&dungeon_bestiary_key(dungeon.id));
+            let entry = account
+                .state
+                .bestiary
+                .get(&dungeon_bestiary_key(dungeon.id));
             let clears = entry.map(|e| e.kills).unwrap_or(0);
             let af = entry.is_some_and(|e| e.auto_farm_unlocked);
             let include = match category {
@@ -522,7 +528,9 @@ pub async fn bestiario(
                 .set_author_to_user(&author)
                 .set_title(format!("📖 Bestiário — {}", category.display_name()))
                 .set_description(format!("{header}\n\n{}", chunk.join("\n")))
-                .add_footer_text("Use /bestiario alvo:<nome> para ver imunidades, drops e Auto-Farm!")
+                .add_footer_text(
+                    "Use /bestiario alvo:<nome> para ver imunidades, drops e Auto-Farm!",
+                )
         })
         .collect::<Vec<_>>();
 

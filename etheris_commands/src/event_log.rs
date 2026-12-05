@@ -34,7 +34,9 @@ fn parse_filter(input: &str) -> Option<EventLogKind> {
 pub async fn event_log(
     mut ctx: CommandContext,
     #[rename("filtro")]
-    #[description("Filtrar por categoria: idle, morte, linhagem, reliquia, combate, quest, sistema")]
+    #[description(
+        "Filtrar por categoria: idle, morte, linhagem, reliquia, combate, quest, sistema"
+    )]
     filter_input: Option<String>,
 ) -> anyhow::Result<()> {
     let author = ctx.author().await?;
@@ -91,10 +93,7 @@ pub async fn event_log(
                 .iter()
                 .map(|entry| {
                     let msg = if entry.message.chars().count() > 220 {
-                        format!(
-                            "{}...",
-                            entry.message.chars().take(217).collect::<String>()
-                        )
+                        format!("{}...", entry.message.chars().take(217).collect::<String>())
                     } else {
                         entry.message.clone()
                     };

@@ -409,7 +409,10 @@ mod tests {
 
     #[test]
     fn test_find_dungeon_flexible_and_bestiary_key() {
-        assert_eq!(dungeon_bestiary_key("rat_catacombs"), "dungeon:rat_catacombs");
+        assert_eq!(
+            dungeon_bestiary_key("rat_catacombs"),
+            "dungeon:rat_catacombs"
+        );
         assert_eq!(
             find_dungeon_flexible("Catacumbas").map(|d| d.id),
             Some("rat_catacombs")

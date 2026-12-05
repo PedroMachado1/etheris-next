@@ -176,7 +176,10 @@ pub async fn slayer(
         let embed = EmbedBuilder::new_common()
             .set_color(Color::LIGHT_YELLOW)
             .set_author_to_user(&author)
-            .set_title(format!("🛒 Loja Slayer — Saldo: {} 🪙", character.slayer.coins))
+            .set_title(format!(
+                "🛒 Loja Slayer — Saldo: {} 🪙",
+                character.slayer.coins
+            ))
             .set_description(lines)
             .add_footer_text("Use /slayer acao:comprar alvo:<nome> para adquirir");
 

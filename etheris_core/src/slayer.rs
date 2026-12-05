@@ -391,7 +391,8 @@ pub const ALL_SLAYER_SHOP_ITEMS: &[SlayerShopItem] = &[
         display_name: "Lanterna Etérea",
         coin_cost: 200,
         quantity: 1,
-        description: "Mão Sec. T5: protege contra Instabilidade Etérea (+18 ATK Éter, +16 DEF, +55 Éter).",
+        description:
+            "Mão Sec. T5: protege contra Instabilidade Etérea (+18 ATK Éter, +16 DEF, +55 Éter).",
     },
     SlayerShopItem {
         item_id: "healing_potion",
@@ -556,7 +557,10 @@ fn build_contract_from_pool(
 
     let mut rng = SplitMix64::new(
         now.timestamp_millis(),
-        state.xp.wrapping_add(state.coins).wrapping_add(player_pl.max(0) as u64),
+        state
+            .xp
+            .wrapping_add(state.coins)
+            .wrapping_add(player_pl.max(0) as u64),
         state.completed_contracts.wrapping_add(state.streak),
     );
 
@@ -610,12 +614,8 @@ pub fn reroll_slayer_contract(
             available: state.coins,
         });
     }
-    let prev_id = state
-        .active_contract
-        .as_ref()
-        .map(|c| c.enemy_id.clone());
-    let contract =
-        build_contract_from_pool(state, tier, player_pl, now, prev_id.as_deref())?;
+    let prev_id = state.active_contract.as_ref().map(|c| c.enemy_id.clone());
+    let contract = build_contract_from_pool(state, tier, player_pl, now, prev_id.as_deref())?;
     state.coins -= SLAYER_REROLL_COST;
     state.active_contract = Some(contract.clone());
     Ok(contract)
@@ -726,7 +726,11 @@ mod tests {
             );
         }
         for t in ALL_SLAYER_TARGETS {
-            assert!(ids.insert(t.enemy_id), "Duplicate slayer target: {}", t.enemy_id);
+            assert!(
+                ids.insert(t.enemy_id),
+                "Duplicate slayer target: {}",
+                t.enemy_id
+            );
             assert!(t.min_kills <= t.max_kills);
             assert!(t.coin_reward.0 <= t.coin_reward.1);
         }

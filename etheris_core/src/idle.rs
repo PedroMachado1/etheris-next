@@ -141,8 +141,7 @@ struct SplitMix64 {
 
 impl SplitMix64 {
     fn from_seed(started_ms: i64, settled_ms: i64, action_id: &str) -> Self {
-        let mut seed = (started_ms as u64)
-            .rotate_left(17)
+        let mut seed = (started_ms as u64).rotate_left(17)
             ^ (settled_ms as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15)
             ^ fnv1a_64(action_id.as_bytes());
         if seed == 0 {
@@ -285,16 +284,18 @@ pub fn settle_idle_session(
     let mut out_of_resources_item: Option<String> = None;
 
     for _ in 0..max_time_cycles {
-        if let Some(missing) = action.inputs.iter().find(|inp| {
-            working_stock.get(inp.item_id).copied().unwrap_or(0) < inp.quantity
-        }) {
+        if let Some(missing) = action
+            .inputs
+            .iter()
+            .find(|inp| working_stock.get(inp.item_id).copied().unwrap_or(0) < inp.quantity)
+        {
             out_of_resources_item = Some(missing.item_id.to_string());
             break;
         }
 
         if !action.inputs.is_empty() {
-            let preserved =
-                modifiers.preservation_chance > 0.0 && rng.next_f64() < modifiers.preservation_chance;
+            let preserved = modifiers.preservation_chance > 0.0
+                && rng.next_f64() < modifiers.preservation_chance;
             if preserved {
                 preserved_cycles += 1;
             } else {
@@ -564,11 +565,22 @@ mod tests {
         // With 40 ore (2 per cycle), base = 20 cycles; with preservation (city 8% + pool 10% = 18%), cycles >= 20
         assert!(report.cycles_completed >= 20);
         assert_eq!(
-            report.consumed_items.get("copper_ore").copied().unwrap_or(0)
+            report
+                .consumed_items
+                .get("copper_ore")
+                .copied()
+                .unwrap_or(0)
                 + stock.get("copper_ore").copied().unwrap_or(0),
             40
         );
-        assert!(report.produced_items.get("copper_bar").copied().unwrap_or(0) >= 20);
+        assert!(
+            report
+                .produced_items
+                .get("copper_bar")
+                .copied()
+                .unwrap_or(0)
+                >= 20
+        );
     }
 
     #[test]
@@ -580,18 +592,11 @@ mod tests {
         let mut stock = BTreeMap::new();
         stock.insert("wheat".to_string(), 90);
 
-        let mut active = Some(
-            start_idle_session(&profs, &stock, "cook_bread", RegionId::Metrolis, t0).unwrap(),
-        );
+        let mut active =
+            Some(start_idle_session(&profs, &stock, "cook_bread", RegionId::Metrolis, t0).unwrap());
 
-        let preview = preview_idle_session(
-            active.as_ref().unwrap(),
-            &profs,
-            &acc,
-            &stock,
-            t_2h,
-        )
-        .unwrap();
+        let preview =
+            preview_idle_session(active.as_ref().unwrap(), &profs, &acc, &stock, t_2h).unwrap();
         let settled = settle_idle_session(
             &mut active,
             &mut profs,
@@ -681,10 +686,16 @@ mod tests {
         assert_eq!(session.region, RegionId::SwordTown);
 
         // Next 100s in SwordTown uses 15% city speed bonus (without modifying the earlier 28 cycles)
-        let greenagis_mods =
-            compute_action_modifiers(&acc, crate::get_action("cook_bread").unwrap(), RegionId::Greenagis);
-        let sword_mods =
-            compute_action_modifiers(&acc, crate::get_action("cook_bread").unwrap(), RegionId::SwordTown);
+        let greenagis_mods = compute_action_modifiers(
+            &acc,
+            crate::get_action("cook_bread").unwrap(),
+            RegionId::Greenagis,
+        );
+        let sword_mods = compute_action_modifiers(
+            &acc,
+            crate::get_action("cook_bread").unwrap(),
+            RegionId::SwordTown,
+        );
         assert!(sword_mods.effective_interval_ms < greenagis_mods.effective_interval_ms);
 
         let next_preview = preview_idle_session(

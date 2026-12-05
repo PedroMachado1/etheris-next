@@ -1162,7 +1162,10 @@ pub fn fail_quest(
     entry.status = QuestStatus::Failed;
     account.event_log.push(
         EventLogKind::Quest,
-        format!("Quest falhou: {} **{}** ({reason_note}).", quest.emoji, quest.title),
+        format!(
+            "Quest falhou: {} **{}** ({reason_note}).",
+            quest.emoji, quest.title
+        ),
     );
     account.updated_at = Utc::now();
     Some(quest)
@@ -1266,7 +1269,10 @@ pub fn record_quest_enemy_kills(
             continue;
         }
 
-        entry.stage_progress = entry.stage_progress.saturating_add(count).min(required_kills);
+        entry.stage_progress = entry
+            .stage_progress
+            .saturating_add(count)
+            .min(required_kills);
         if entry.stage_progress >= required_kills {
             updates.push(advance_stage_or_complete(entry, quest, account, now));
         } else {
@@ -1670,12 +1676,9 @@ mod tests {
             player_pl: pl,
             current_region: RegionId::Greenagis,
             visited_regions: RegionId::ALL.into_iter().collect(),
-            defeated_bosses: [
-                "ethria".to_string(),
-                "microlord_diabolius".to_string(),
-            ]
-            .into_iter()
-            .collect(),
+            defeated_bosses: ["ethria".to_string(), "microlord_diabolius".to_string()]
+                .into_iter()
+                .collect(),
             bestiary_discoveries: 10,
             world_quests_completed: BTreeSet::new(),
         }
@@ -1736,7 +1739,14 @@ mod tests {
         };
 
         assert!(matches!(
-            start_quest(&mut quests, &mut acc, "boss_ethria_temple", &weak_snap, now, false),
+            start_quest(
+                &mut quests,
+                &mut acc,
+                "boss_ethria_temple",
+                &weak_snap,
+                now,
+                false
+            ),
             Err(QuestError::PrerequisitesNotMet(_))
         ));
 
@@ -1799,7 +1809,9 @@ mod tests {
         assert!(acc
             .world_quests_completed
             .contains(&"boss_ethria_temple".to_string()));
-        assert!(acc.discovered_lore.contains(&"ethria_manifesto".to_string()));
+        assert!(acc
+            .discovered_lore
+            .contains(&"ethria_manifesto".to_string()));
 
         // Second generation character completing the same quest must NOT duplicate lineage_points
         let mut gen2_quests = CharacterQuests::default();
@@ -1823,24 +1835,49 @@ mod tests {
         let mut acc = AccountState::new("u1".into());
         let now = Utc::now();
 
-        let flag_upd =
-            record_quest_event_flag(&mut quests, &mut acc, "corlyn_abnegation", "corlyn_accepted", now)
-                .unwrap();
+        let flag_upd = record_quest_event_flag(
+            &mut quests,
+            &mut acc,
+            "corlyn_abnegation",
+            "corlyn_accepted",
+            now,
+        )
+        .unwrap();
         assert!(flag_upd.stage_advanced);
         assert_eq!(flag_upd.new_stage_index, 1);
 
         assert!(matches!(
-            deliver_quest_item(&mut quests, &mut acc, "corlyn_abnegation", RegionId::Greenagis, 1, now),
+            deliver_quest_item(
+                &mut quests,
+                &mut acc,
+                "corlyn_abnegation",
+                RegionId::Greenagis,
+                1,
+                now
+            ),
             Err(QuestError::WrongDeliveryRegion { .. })
         ));
         assert!(matches!(
-            deliver_quest_item(&mut quests, &mut acc, "corlyn_abnegation", RegionId::Icefields, 0, now),
+            deliver_quest_item(
+                &mut quests,
+                &mut acc,
+                "corlyn_abnegation",
+                RegionId::Icefields,
+                0,
+                now
+            ),
             Err(QuestError::MissingDeliveryItem { .. })
         ));
 
-        let (item_id, qty, done) =
-            deliver_quest_item(&mut quests, &mut acc, "corlyn_abnegation", RegionId::Icefields, 1, now)
-                .unwrap();
+        let (item_id, qty, done) = deliver_quest_item(
+            &mut quests,
+            &mut acc,
+            "corlyn_abnegation",
+            RegionId::Icefields,
+            1,
+            now,
+        )
+        .unwrap();
         assert_eq!(item_id, "ethria_katana");
         assert_eq!(qty, 1);
         assert!(done.completed.is_some());
@@ -1857,13 +1894,28 @@ mod tests {
         fail_quest(&mut quests, &mut acc, "corlyn_abnegation", "Recusou Corlyn");
         assert!(quests.is_failed("corlyn_abnegation"));
         assert!(matches!(
-            start_quest(&mut quests, &mut acc, "corlyn_abnegation", &snap, now, false),
+            start_quest(
+                &mut quests,
+                &mut acc,
+                "corlyn_abnegation",
+                &snap,
+                now,
+                false
+            ),
             Err(QuestError::QuestFailed(_))
         ));
 
         abandon_quest(&mut quests, "corlyn_abnegation").unwrap();
         assert!(!quests.is_failed("corlyn_abnegation"));
-        assert!(start_quest(&mut quests, &mut acc, "corlyn_abnegation", &snap, now, false).is_ok());
+        assert!(start_quest(
+            &mut quests,
+            &mut acc,
+            "corlyn_abnegation",
+            &snap,
+            now,
+            false
+        )
+        .is_ok());
     }
 
     #[test]

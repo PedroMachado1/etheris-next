@@ -168,9 +168,7 @@ pub async fn idle_start(
             .add_footer_text("Clique em uma ação disponível para iniciar o idle");
 
         let rows = make_multiple_rows(buttons);
-        let message = ctx
-            .send(Response::from(embed).set_components(rows))
-            .await?;
+        let message = ctx.send(Response::from(embed).set_components(rows)).await?;
 
         let Ok(Some(collected)) = ctx
             .watcher
@@ -198,7 +196,12 @@ pub async fn idle_start(
         data.custom_id
     };
 
-    match start_character_idle(&mut character, &mut account.state, &chosen_action_id, Utc::now()) {
+    match start_character_idle(
+        &mut character,
+        &mut account.state,
+        &chosen_action_id,
+        Utc::now(),
+    ) {
         Ok((prev_report, new_session)) => {
             ctx.db().characters().save(character).await?;
             ctx.db().accounts().save(account).await?;

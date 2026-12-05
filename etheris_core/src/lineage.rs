@@ -67,9 +67,15 @@ impl LineageUpgradeKind {
 
     pub const fn description(self) -> &'static str {
         match self {
-            Self::OfflineCap => "Aumenta o teto máximo de progressão Idle/Auto-Farm em +2h por nível (até 24h).",
-            Self::XpBonus => "Aumenta permanentemente todo XP de profissões/refino em +5% por nível (até +25%).",
-            Self::StartingOrbs => "Novos personagens iniciam com +150 ◎ extras por nível (até +750 ◎).",
+            Self::OfflineCap => {
+                "Aumenta o teto máximo de progressão Idle/Auto-Farm em +2h por nível (até 24h)."
+            }
+            Self::XpBonus => {
+                "Aumenta permanentemente todo XP de profissões/refino em +5% por nível (até +25%)."
+            }
+            Self::StartingOrbs => {
+                "Novos personagens iniciam com +150 ◎ extras por nível (até +750 ◎)."
+            }
         }
     }
 
@@ -84,10 +90,11 @@ impl LineageUpgradeKind {
     pub fn from_str_flexible(input: &str) -> Option<Self> {
         let norm = clear_string(input.trim()).replace(['-', '_'], " ");
         match norm.as_str() {
-            "offline" | "teto" | "teto offline" | "offline cap" | "cap" | "tempo" | "hora" | "horas" => {
-                Some(Self::OfflineCap)
+            "offline" | "teto" | "teto offline" | "offline cap" | "cap" | "tempo" | "hora"
+            | "horas" => Some(Self::OfflineCap),
+            "xp" | "exp" | "experiencia" | "bonusxp" | "bonus xp" | "xp bonus" => {
+                Some(Self::XpBonus)
             }
-            "xp" | "exp" | "experiencia" | "bonusxp" | "bonus xp" | "xp bonus" => Some(Self::XpBonus),
             "orbs" | "ouro" | "heranca" | "inicial" | "iniciais" | "starting orbs" => {
                 Some(Self::StartingOrbs)
             }
@@ -287,7 +294,10 @@ pub fn withdraw_relic(
     let relic = account.relic_vault.remove(slot_index);
     account.event_log.push(
         EventLogKind::Relic,
-        format!("Relíquia '{}' retirada do Baú de Relíquias.", relic.display_name),
+        format!(
+            "Relíquia '{}' retirada do Baú de Relíquias.",
+            relic.display_name
+        ),
     );
     account.updated_at = Utc::now();
     Ok(relic)
@@ -302,7 +312,10 @@ mod tests {
         let mut acc = AccountState::new("u1".into());
         assert!(matches!(
             purchase_lineage_upgrade(&mut acc, LineageUpgradeKind::OfflineCap),
-            Err(LineageError::InsufficientPoints { required: 40, available: 0 })
+            Err(LineageError::InsufficientPoints {
+                required: 40,
+                available: 0
+            })
         ));
 
         acc.lineage_points = 5_000;

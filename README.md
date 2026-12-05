@@ -1,4 +1,4 @@
-# Etheris 2.0 (`etheris-next`)
+# Etheris Next (`etheris-next`)
 
 Bot de **RPG textual para Discord em português** escrito em **Rust (Edition 2021)**, combinando combate tático em turnos e **Permadeath Roguelite** com sistemas de progressão contínua inspirados em **Melvor Idle 1 e 2**.
 
@@ -20,7 +20,7 @@ Bot de **RPG textual para Discord em português** escrito em **Rust (Edition 202
 | Crate | Responsabilidade |
 |---|---|
 | `etheris_core` | Núcleo **100% puro** em Rust (sem dependências de Discord/Twilight): `account`, `lineage` (+ upgrades), `event_log`, `world`, `professions`, `mastery`, `idle`, `equipment`, `combat_v2`, `dungeons`, `slayer`, `autofarm`, `quests` e `bestiary` |
-| `etheris_common` | Primitivas compartilhadas (`Color`, `Attribute`, `Probability`, `Pagination`, `Cache`, cálculo de Power Level) |
+| `etheris_common` | Primitivas compartilhadas (`Color`, `Attribute`, `Probability`, `Pagination`, `Cache`, cálculo de Power Level, `RuntimeConfig`) |
 | `etheris_data` | Catálogo estático: 144 itens, receitas, 8 armas legadas, 15 regiões (grid 3×5), 2 lojas, 43 habilidades, personalidades, 6 bosses e 33 PNGs de aparência embutidos |
 | `etheris_database` | Persistência MongoDB (`accounts`, `characters`, `cooldowns`), serviços transacionais (`idle_service`, `equipment_service`, `combat_v2_service`, `quest_service`), índices e caches LRU |
 | `etheris_util` | Composição/tintura de retratos pixel-art 512×512 e fórmulas matemáticas auxiliares |
@@ -29,49 +29,58 @@ Bot de **RPG textual para Discord em português** escrito em **Rust (Edition 202
 | `etheris_framework` | Trait `Command`, `CommandContext`, `Watcher` (`twilight-standby`), confirmações e paginação |
 | `etheris_macros` | Proc-macros `#[command]` e `#[derive(List)]` |
 | `etheris_commands` | Implementação e registro de todos os slash commands do Discord (`COMMANDS`) |
-| `main` | Binário de entrada: `.env`, shard gateway, MongoDB, loop de recarga (15s) e despacho de interações |
+| `main` | Binário de entrada: carregamento de ambiente, `tracing`, shard gateway, loop de recarga (15s), shutdown gracioso e despacho de interações |
 
 ---
 
-## Roadmap — Revitalização Etheris 2.0
+## Roadmap — Revitalização Etheris Next
 
 - [x] **Fase 0 — Estabilização & Fundação:** limpeza do workspace, correções críticas de combate/itens/comandos, criação do `etheris_core` puro, `AccountModel` e comandos `/linhagem` e `/reliquias`.
 - [x] **Fase 1 — Idle Offline, 9 Profissões & Maestria:** coleta/produção offline determinística vinculada aos biomas, Maestria por nó e Pool (10/25/50/95%), Astrologia Etérea e `/log`.
 - [x] **Fase 2 — Equipamentos Multi-Slot & Refino:** 8 slots de equipamento separados de cosméticos, `/forjar`, refino `+1..+5`, encantamentos e Relíquias equipáveis.
-- [x] **Fase 3 — Combate 2.0, Dungeons, Slayer & Auto-Farm:** 3 estilos (`Melee`/`Ranged`/`Ether`) com triângulo, Barreira/Anomalias, Bênçãos de Éter (`/bencaos`), Dungeons em ondas (`/dungeon`), Contratos Slayer (`/slayer`) e Auto-Farm seguro pós-vitória manual (`/autofarm`).
+- [x] **Fase 3 — Combate 2.0, Dungeons, Slayer & Auto-Farm:** 3 estilos (`Melee`/`Ranged`/`Ether`) com triângulo, Barreira/Anomalias, Bênçãos de Éter (`/bencaos`), Dungeons em ondas (`/dungeon`), Contratos Slayer (`/slayer`) e Auto-Farm seguro pós-1ª vitória manual (`/autofarm`).
 - [x] **Fase 4 — Quests Formais, Bestiário & Conteúdo Final:** sistema formal de missões (`/quests`), migração de tags legadas, integração de todos os bosses (`Ethria`, `Microlord Diabolius`, `Macrolord Vastorrant`), Bestiário completo com Códice de Lore (`/bestiario`), upgrades de Linhagem e balanceamento final.
+- [x] **Frente 1 — Prontidão para Produção & Rebrand (`Etheris Next`):** configuração via ambiente (`RuntimeConfig`), `tracing`, shutdown gracioso, Docker/Compose e CI.
 
 ---
 
 ## Pré-requisitos & Configuração
 
-- **Rust** (Edition 2021)
-- **MongoDB** (bancos utilizados: `etheris_v2_debug` ou `etheris_v2_release`)
+- **Rust** (Edition 2021) ou **Docker + Docker Compose**
+- **MongoDB** (bancos padrão: `etheris_next_debug` ou `etheris_next_release`, sobrescrevível via `DATABASE_NAME`)
 - **Aplicação/Bot Discord** com intents `GUILD_MESSAGES` e `MESSAGE_CONTENT`
 
-Crie um arquivo `.env` na raiz do repositório:
+Copie [`.env.example`](.env.example) para `.env` na raiz do repositório e ajuste conforme necessário:
 
 ```env
+ETHERIS_DEBUG=false
 DISCORD_TOKEN=seu_token_de_producao
-DEBUG_DISCORD_TOKEN=seu_token_de_debug
+DEBUG_DISCORD_TOKEN=
 DATABASE_URI=mongodb://localhost:27017
+DATABASE_NAME=
+BOT_ID=1195306808860999680
+DEBUG_GUILD_ID=
+RUST_LOG=info
 ```
 
-> O modo debug ou release do bot/banco é controlado por `etheris_common::config::DEBUG`.
+> Em modo debug (`ETHERIS_DEBUG=true`), `DEBUG_DISCORD_TOKEN` tem prioridade com fallback para `DISCORD_TOKEN`. Se `DEBUG_GUILD_ID` não for definido em debug, os comandos são registrados globalmente com aviso em log.
 
 ---
 
 ## Comandos Úteis
 
 ```bash
-# Verificar compilação de todo o workspace
-cargo check --workspace
-
-# Executar a suíte de testes
+# Verificar formatação, compilação, testes e clippy
+cargo fmt --all -- --check
+cargo check --workspace --all-targets
 cargo test --workspace
+cargo clippy --workspace --all-targets
 
-# Iniciar o bot
+# Iniciar o bot localmente
 cargo run -p main
+
+# Subir MongoDB + Bot com Docker Compose
+docker compose up --build
 ```
 
 ---
@@ -79,7 +88,8 @@ cargo run -p main
 ## Documentação Interna
 
 - [CONTEXT.md](CONTEXT.md) — Mapa de crates, vocabulário de domínio e invariantes arquiteturais.
-- [Especificação Etheris 2.0](docs/superpowers/specs/2026-12-05-etheris-2-design.md) — Documento de design completo.
+- [Especificação da Revitalização (Etheris 2.0)](docs/superpowers/specs/2026-12-05-etheris-2-design.md) — Documento de design base da revitalização.
+- [Especificação da Frente 1 (Ops & Rebrand Etheris Next)](docs/superpowers/specs/2026-12-05-frente-1-ops-rebrand-design.md) — Config por ambiente, `tracing`, shutdown gracioso, Docker e CI.
 - [Plano da Fase 0](docs/superpowers/plans/2026-12-05-fase-0-estabilizacao-fundacao.md) — Estabilização & Fundação.
 - [Plano da Fase 1](docs/superpowers/plans/2026-12-05-fase-1-idle-profissoes-maestria.md) — Idle Offline, 9 Profissões & Maestria.
 - [Plano da Fase 2](docs/superpowers/plans/2026-12-05-fase-2-equipamentos-refino-reliquias.md) — Equipamentos 8 Slots, Forja, Refino & Relíquias.

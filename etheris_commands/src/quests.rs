@@ -1,7 +1,7 @@
 use chrono::Utc;
 use etheris_core::{
-    check_prerequisites, get_lore_entry, get_quest, is_prerequisite_met, prerequisite_label,
-    find_quest_flexible, QuestCategory, QuestCompletionReport, QuestDefinition, QuestObjective,
+    check_prerequisites, find_quest_flexible, get_lore_entry, get_quest, is_prerequisite_met,
+    prerequisite_label, QuestCategory, QuestCompletionReport, QuestDefinition, QuestObjective,
     QuestScope, QuestStatus, ALL_QUESTS,
 };
 use etheris_data::items;
@@ -45,11 +45,20 @@ fn format_quest_rewards_line(quest: &QuestDefinition) -> String {
 
 fn format_completion_embed_text(rep: &QuestCompletionReport) -> String {
     let mut lines = vec![
-        format!("🎉 **Quest Concluída:** {} **{}**!", rep.quest_emoji, rep.quest_title),
-        format!("💰 **Orbs:** `+{} ◎` · 🌀 **XP:** `+{}`", rep.orbs_awarded, rep.xp_awarded),
+        format!(
+            "🎉 **Quest Concluída:** {} **{}**!",
+            rep.quest_emoji, rep.quest_title
+        ),
+        format!(
+            "💰 **Orbs:** `+{} ◎` · 🌀 **XP:** `+{}`",
+            rep.orbs_awarded, rep.xp_awarded
+        ),
     ];
     if rep.lineage_points_awarded > 0 {
-        lines.push(format!("🧬 **Linhagem:** `+{} pts` (1ª conclusão na conta)", rep.lineage_points_awarded));
+        lines.push(format!(
+            "🧬 **Linhagem:** `+{} pts` (1ª conclusão na conta)",
+            rep.lineage_points_awarded
+        ));
     }
     if !rep.items_awarded.is_empty() {
         let items_txt = rep
@@ -77,7 +86,9 @@ fn format_completion_embed_text(rep: &QuestCompletionReport) -> String {
 pub async fn quests(
     mut ctx: CommandContext,
     #[rename("acao")]
-    #[description("Ação: listar (padrão), detalhes, aceitar, entregar, desafiar, abandonar, concluidas")]
+    #[description(
+        "Ação: listar (padrão), detalhes, aceitar, entregar, desafiar, abandonar, concluidas"
+    )]
     action: Option<String>,
     #[rename("alvo")]
     #[description("Nome ou ID da quest (ex: ethria, corlyn, shredders, vastorrant)")]
@@ -96,30 +107,35 @@ pub async fn quests(
         ctx.db().characters().save(character.clone()).await?;
     }
 
-    let raw_action = action
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty());
+    let raw_action = action.as_deref().map(str::trim).filter(|s| !s.is_empty());
     let mode_norm = raw_action
         .map(|s| clear_string(s).replace(['-', '_'], " "))
         .unwrap_or_else(|| "listar".to_string());
 
-    let mode = if raw_action.is_none()
-        && target
-            .as_deref()
-            .and_then(find_quest_flexible)
-            .is_some()
+    let mode = if raw_action.is_none() && target.as_deref().and_then(find_quest_flexible).is_some()
     {
         "detalhes"
-    } else if matches!(mode_norm.as_str(), "listar" | "lista" | "status" | "ver" | "") {
+    } else if matches!(
+        mode_norm.as_str(),
+        "listar" | "lista" | "status" | "ver" | ""
+    ) {
         "listar"
-    } else if matches!(mode_norm.as_str(), "detalhes" | "detalhe" | "info" | "verquest") {
+    } else if matches!(
+        mode_norm.as_str(),
+        "detalhes" | "detalhe" | "info" | "verquest"
+    ) {
         "detalhes"
-    } else if matches!(mode_norm.as_str(), "aceitar" | "iniciar" | "pegar" | "start") {
+    } else if matches!(
+        mode_norm.as_str(),
+        "aceitar" | "iniciar" | "pegar" | "start"
+    ) {
         "aceitar"
     } else if matches!(mode_norm.as_str(), "entregar" | "deliver" | "completar") {
         "entregar"
-    } else if matches!(mode_norm.as_str(), "desafiar" | "boss" | "enfrentar" | "lutar") {
+    } else if matches!(
+        mode_norm.as_str(),
+        "desafiar" | "boss" | "enfrentar" | "lutar"
+    ) {
         "desafiar"
     } else if matches!(mode_norm.as_str(), "abandonar" | "cancelar" | "desistir") {
         "abandonar"
@@ -146,8 +162,11 @@ pub async fn quests(
     if mode == "detalhes" {
         let Some(ref raw_target) = target else {
             ctx.reply(
-                Response::new_user_reply(&author, "informe em **alvo** qual quest deseja inspecionar.")
-                    .add_emoji_prefix(emojis::ERROR),
+                Response::new_user_reply(
+                    &author,
+                    "informe em **alvo** qual quest deseja inspecionar.",
+                )
+                .add_emoji_prefix(emojis::ERROR),
             )
             .await?;
             return Ok(());
@@ -184,7 +203,11 @@ pub async fn quests(
                 .iter()
                 .map(|p| {
                     let ok = is_prerequisite_met(*p, &snapshot);
-                    format!("{} {}", if ok { "✅" } else { "❌" }, prerequisite_label(*p))
+                    format!(
+                        "{} {}",
+                        if ok { "✅" } else { "❌" },
+                        prerequisite_label(*p)
+                    )
                 })
                 .collect::<Vec<_>>()
                 .join("\n")
@@ -195,18 +218,20 @@ pub async fn quests(
             .iter()
             .enumerate()
             .map(|(idx, st)| {
-                let marker = match progress_opt.map(|p| (p.status, p.stage_index, p.stage_progress)) {
+                let marker = match progress_opt.map(|p| (p.status, p.stage_index, p.stage_progress))
+                {
                     Some((QuestStatus::Completed, _, _)) => "✅",
                     Some((QuestStatus::Active, cur, _)) if idx < cur => "✅",
                     Some((QuestStatus::Active, cur, _)) if idx == cur => "▶️",
                     _ => "⬜",
                 };
-                let prog_suffix = match progress_opt.map(|p| (p.status, p.stage_index, p.stage_progress)) {
-                    Some((QuestStatus::Active, cur, cur_prog)) if idx == cur => {
-                        format!(" *(`{}/{}`)*", cur_prog, st.objective.target_count())
-                    }
-                    _ => String::new(),
-                };
+                let prog_suffix =
+                    match progress_opt.map(|p| (p.status, p.stage_index, p.stage_progress)) {
+                        Some((QuestStatus::Active, cur, cur_prog)) if idx == cur => {
+                            format!(" *(`{}/{}`)*", cur_prog, st.objective.target_count())
+                        }
+                        _ => String::new(),
+                    };
                 let region_hint = st
                     .hint_region
                     .map(|r| format!(" · 📍 {}", r.display_name()))
@@ -251,8 +276,11 @@ pub async fn quests(
     if mode == "aceitar" {
         let Some(ref raw_target) = target else {
             ctx.reply(
-                Response::new_user_reply(&author, "informe em **alvo** qual quest deseja aceitar (veja `/quests`).")
-                    .add_emoji_prefix(emojis::ERROR),
+                Response::new_user_reply(
+                    &author,
+                    "informe em **alvo** qual quest deseja aceitar (veja `/quests`).",
+                )
+                .add_emoji_prefix(emojis::ERROR),
             )
             .await?;
             return Ok(());
@@ -309,8 +337,11 @@ pub async fn quests(
     if mode == "entregar" {
         let Some(ref raw_target) = target else {
             ctx.reply(
-                Response::new_user_reply(&author, "informe em **alvo** a quest cujo item deseja entregar.")
-                    .add_emoji_prefix(emojis::ERROR),
+                Response::new_user_reply(
+                    &author,
+                    "informe em **alvo** a quest cujo item deseja entregar.",
+                )
+                .add_emoji_prefix(emojis::ERROR),
             )
             .await?;
             return Ok(());
@@ -376,7 +407,9 @@ pub async fn quests(
                     let q = get_quest(&p.quest_id)?;
                     let st = q.stages.get(p.stage_index)?;
                     match st.objective {
-                        QuestObjective::DefeatBoss { .. } if q.boss_encounter_key.is_some() => Some(q),
+                        QuestObjective::DefeatBoss { .. } if q.boss_encounter_key.is_some() => {
+                            Some(q)
+                        }
                         _ => None,
                     }
                 })
@@ -404,7 +437,10 @@ pub async fn quests(
             ctx.reply(
                 Response::new_user_reply(
                     &author,
-                    format!("aceite a quest **{}** primeiro com `/quests acao:aceitar alvo:{}`.", quest.title, quest.id),
+                    format!(
+                        "aceite a quest **{}** primeiro com `/quests acao:aceitar alvo:{}`.",
+                        quest.title, quest.id
+                    ),
                 )
                 .add_emoji_prefix(emojis::ERROR),
             )
@@ -414,15 +450,19 @@ pub async fn quests(
 
         if progress.status != QuestStatus::Active {
             ctx.reply(
-                Response::new_user_reply(&author, format!("a quest **{}** não está ativa.", quest.title))
-                    .add_emoji_prefix(emojis::ERROR),
+                Response::new_user_reply(
+                    &author,
+                    format!("a quest **{}** não está ativa.", quest.title),
+                )
+                .add_emoji_prefix(emojis::ERROR),
             )
             .await?;
             return Ok(());
         }
 
         let current_stage = quest.stages.get(progress.stage_index);
-        let is_boss_stage = current_stage.is_some_and(|st| matches!(st.objective, QuestObjective::DefeatBoss { .. }));
+        let is_boss_stage = current_stage
+            .is_some_and(|st| matches!(st.objective, QuestObjective::DefeatBoss { .. }));
         if !is_boss_stage || quest.boss_encounter_key.is_none() {
             let cur_desc = current_stage
                 .map(|s| s.objective.description())
@@ -439,7 +479,9 @@ pub async fn quests(
         }
 
         let player_region = world_region_to_core(character.region);
-        if !quest.boss_allowed_regions.is_empty() && !quest.boss_allowed_regions.contains(&player_region) {
+        if !quest.boss_allowed_regions.is_empty()
+            && !quest.boss_allowed_regions.contains(&player_region)
+        {
             let allowed = quest
                 .boss_allowed_regions
                 .iter()
@@ -482,12 +524,9 @@ pub async fn quests(
         let enemy_fighters: Vec<FighterData> = enemies
             .into_iter()
             .map(|e| {
-                let reward = e.drop.to_reward(
-                    &mut rng,
-                    character.pl,
-                    e.power_level(),
-                    e.boss.is_some(),
-                );
+                let reward =
+                    e.drop
+                        .to_reward(&mut rng, character.pl, e.power_level(), e.boss.is_some());
                 FighterData::new_from_enemy(1, reward, e)
             })
             .collect();
@@ -499,8 +538,11 @@ pub async fn quests(
     if mode == "abandonar" {
         let Some(ref raw_target) = target else {
             ctx.reply(
-                Response::new_user_reply(&author, "informe em **alvo** qual quest deseja abandonar/reiniciar.")
-                    .add_emoji_prefix(emojis::ERROR),
+                Response::new_user_reply(
+                    &author,
+                    "informe em **alvo** qual quest deseja abandonar/reiniciar.",
+                )
+                .add_emoji_prefix(emojis::ERROR),
             )
             .await?;
             return Ok(());
@@ -719,7 +761,9 @@ pub async fn quests(
             .set_description(header.clone())
             .add_not_inlined_field("Quests Ativas", active_block)
             .add_not_inlined_field("Disponíveis para Aceitar", avail_preview)
-            .add_footer_text("/quests acao:detalhes · /quests acao:aceitar · /quests acao:desafiar"),
+            .add_footer_text(
+                "/quests acao:detalhes · /quests acao:aceitar · /quests acao:desafiar",
+            ),
     );
 
     let mut catalog_lines = available_lines;
@@ -732,7 +776,9 @@ pub async fn quests(
                     .set_author_to_user(&author)
                     .set_title("📜 Catálogo de Quests — Disponíveis & Bloqueadas")
                     .set_description(format!("{header}\n\n{}", chunk.join("\n")))
-                    .add_footer_text("Use /quests acao:detalhes alvo:<id> para ver etapas e recompensas"),
+                    .add_footer_text(
+                        "Use /quests acao:detalhes alvo:<id> para ver etapas e recompensas",
+                    ),
             );
         }
     }

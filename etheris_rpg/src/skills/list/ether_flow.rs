@@ -57,8 +57,8 @@ impl Skill for EtherFlow {
 
     async fn passive_fighter_tick(&mut self, mut api: BattleApi<'_>) -> SkillResult<()> {
         if self.active {
-            self.turns_counter -= 1;
-            if self.turns_counter <= 0 {
+            self.turns_counter = self.turns_counter.saturating_sub(1);
+            if self.turns_counter == 0 {
                 self.active = false;
                 self.turns_counter = 0;
 
