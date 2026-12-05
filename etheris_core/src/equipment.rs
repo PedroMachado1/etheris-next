@@ -1760,6 +1760,67 @@ pub const ALL_EQUIPMENT: &[EquipmentDefinition] = &[
             ],
         }),
     },
+    // --- Slayer Environmental Protection (4) ---
+    EquipmentDefinition {
+        item_id: "slayer_miasma_mask",
+        display_name: "Máscara Anti-Miasma",
+        slot: EquipmentSlot::Head,
+        tier: 2,
+        style: None,
+        base_stats: GearStats {
+            defense: 12,
+            damage_reduction_pct: 3,
+            resistance_bonus: 45,
+            ..GearStats::ZERO
+        },
+        recipe: None,
+    },
+    EquipmentDefinition {
+        item_id: "slayer_desert_veil",
+        display_name: "Véu do Deserto",
+        slot: EquipmentSlot::Amulet,
+        tier: 3,
+        style: None,
+        base_stats: GearStats {
+            defense: 10,
+            resistance_bonus: 60,
+            ether_bonus: 25,
+            ether_regen_bonus: 2,
+            ..GearStats::ZERO
+        },
+        recipe: None,
+    },
+    EquipmentDefinition {
+        item_id: "slayer_frost_cloak",
+        display_name: "Manto Contra-Gelo",
+        slot: EquipmentSlot::Chest,
+        tier: 4,
+        style: None,
+        base_stats: GearStats {
+            defense: 22,
+            damage_reduction_pct: 6,
+            resistance_bonus: 105,
+            vitality_bonus: 30,
+            ..GearStats::ZERO
+        },
+        recipe: None,
+    },
+    EquipmentDefinition {
+        item_id: "slayer_ether_lantern",
+        display_name: "Lanterna Etérea",
+        slot: EquipmentSlot::OffHand,
+        tier: 5,
+        style: Some(CombatStyle::Ether),
+        base_stats: GearStats {
+            ether_attack: 18,
+            defense: 16,
+            ether_bonus: 55,
+            accuracy_bonus: 8,
+            ether_regen_bonus: 4,
+            ..GearStats::ZERO
+        },
+        recipe: None,
+    },
 ];
 
 pub fn get_equipment(item_id: &str) -> Option<&'static EquipmentDefinition> {
@@ -2166,6 +2227,26 @@ impl EquipmentLoadout {
             .collect()
     }
 
+    pub fn anomaly_protections(&self) -> Vec<crate::combat_v2::BattleAnomaly> {
+        let mut out = Vec::new();
+        for slot in EquipmentSlot::ALL {
+            if let Some(EquippedItem::Standard(gear)) = self.slot(slot) {
+                if let Some(anomaly) =
+                    crate::combat_v2::BattleAnomaly::anomaly_for_protection_item(&gear.item_id)
+                {
+                    if !out.contains(&anomaly) {
+                        out.push(anomaly);
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    pub fn protects_against(&self, anomaly: crate::combat_v2::BattleAnomaly) -> bool {
+        self.anomaly_protections().contains(&anomaly)
+    }
+
     pub fn preview_equip_delta(
         &self,
         slot: EquipmentSlot,
@@ -2359,7 +2440,7 @@ mod tests {
 
     #[test]
     fn test_all_equipment_unique_ids_and_covers_all_8_slots() {
-        assert_eq!(ALL_EQUIPMENT.len(), 46);
+        assert_eq!(ALL_EQUIPMENT.len(), 50);
         let mut ids = HashSet::new();
         let mut covered_slots = HashSet::new();
         for def in ALL_EQUIPMENT {
@@ -2587,5 +2668,37 @@ mod tests {
         assert!(lines.iter().any(|l| l == "-12 ATK Físico"));
         assert!(lines.iter().any(|l| l == "+20 ATK Éter"));
         assert!(lines.iter().any(|l| l == "+8 DEF"));
+    }
+
+    #[test]
+    fn test_slayer_protection_gear_grants_anomaly_protections() {
+        use crate::combat_v2::BattleAnomaly;
+
+        let mut loadout = EquipmentLoadout::default();
+        assert!(loadout.anomaly_protections().is_empty());
+
+        loadout.equip(
+            EquipmentSlot::Head,
+            EquippedItem::Standard(EquippedGear::new_base("slayer_miasma_mask")),
+        );
+        loadout.equip(
+            EquipmentSlot::Amulet,
+            EquippedItem::Standard(EquippedGear::new_base("slayer_desert_veil")),
+        );
+        loadout.equip(
+            EquipmentSlot::Chest,
+            EquippedItem::Standard(EquippedGear::new_base("slayer_frost_cloak")),
+        );
+        loadout.equip(
+            EquipmentSlot::OffHand,
+            EquippedItem::Standard(EquippedGear::new_base("slayer_ether_lantern")),
+        );
+
+        let protections = loadout.anomaly_protections();
+        assert_eq!(protections.len(), 4);
+        assert!(loadout.protects_against(BattleAnomaly::ToxicMiasma));
+        assert!(loadout.protects_against(BattleAnomaly::ScorchingHeat));
+        assert!(loadout.protects_against(BattleAnomaly::FrostbiteAura));
+        assert!(loadout.protects_against(BattleAnomaly::EtherealInstability));
     }
 }

@@ -1,3 +1,5 @@
+use etheris_core::CombatStyle;
+
 use crate::prelude::*;
 
 #[command("Veja as estatísticas de um personagem em Etheris")]
@@ -11,6 +13,33 @@ pub async fn stats(
 ) -> anyhow::Result<()> {
     let user = user.unwrap_or(ctx.author().await?);
     let character = parse_user_character!(ctx, user);
+    let account = ctx
+        .db()
+        .accounts()
+        .get_or_create_by_user(&user.id.to_string())
+        .await?;
+
+    let autofarm_unlocked_count = account
+        .state
+        .bestiary
+        .values()
+        .filter(|e| e.auto_farm_unlocked)
+        .count();
+
+    let combat_v2_summary = format!(
+        "⚔️ **Corpo-a-Corpo:** `Nv {}` (`{} XP`)\n🏹 **Distância:** `Nv {}` (`{} XP`)\n🔮 **Éter:** `Nv {}` (`{} XP`)\n🎯 **Slayer:** `Nv {}` · `{} 🪙` · `{}` contratos (seq. `{}`)\n🔓 **Bestiário Auto-Farm:** `{}` alvo(s) desbloqueado(s)",
+        character.combat_styles.level(CombatStyle::Melee),
+        character.combat_styles.xp(CombatStyle::Melee).to_readable_string(),
+        character.combat_styles.level(CombatStyle::Ranged),
+        character.combat_styles.xp(CombatStyle::Ranged).to_readable_string(),
+        character.combat_styles.level(CombatStyle::Ether),
+        character.combat_styles.xp(CombatStyle::Ether).to_readable_string(),
+        character.slayer.level(),
+        character.slayer.coins.to_readable_string(),
+        character.slayer.completed_contracts,
+        character.slayer.streak,
+        autofarm_unlocked_count
+    );
 
     let image = character.create_image_bufer();
     let attachment =
@@ -29,6 +58,7 @@ pub async fn stats(
         })
         .add_inlined_field("PvE", render_stats(character.stats.pve))
         .add_inlined_field("PvP", render_stats(character.stats.pvp))
+        .add_not_inlined_field("Combate 2.0 & Slayer", combat_v2_summary)
         .set_current_timestamp();
 
     ctx.reply(

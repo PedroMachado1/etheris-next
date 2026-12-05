@@ -105,6 +105,7 @@ impl Skill for TenkuKikan {
             brain: Some(soul.brain.unwrap_or_default()),
             actions: vec![],
             boss: None,
+            enemy_id: None,
 
             inventory: vec![],
             drop: Default::default(),
@@ -121,6 +122,12 @@ impl Skill for TenkuKikan {
             weapon: None,
             gear_stats: Default::default(),
             relic_passives: vec![],
+            combat_style: etheris_core::CombatStyle::Ether,
+            combat_styles: Default::default(),
+            barrier: 0.into(),
+            active_blessings: vec![],
+            anomaly_protections: vec![],
+            slayer_target_enemy_id: None,
             skills: soul.skills,
             immunities: BodyImmunities::new()
         });

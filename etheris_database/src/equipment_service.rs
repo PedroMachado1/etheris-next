@@ -694,7 +694,7 @@ mod tests {
 
     #[test]
     fn test_cross_crate_equipment_recipes_refines_enchants_and_boss_relics_integrity() {
-        assert_eq!(ALL_EQUIPMENT.len(), 46);
+        assert_eq!(ALL_EQUIPMENT.len(), 50);
         for def in ALL_EQUIPMENT {
             let item = items::get_item(def.item_id)
                 .unwrap_or_else(|| panic!("Missing data item '{}' for equipment", def.item_id));

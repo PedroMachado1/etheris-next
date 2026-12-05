@@ -309,6 +309,17 @@ pub struct CharacterModel {
     pub upgraded_gear: Vec<etheris_core::EquippedGear>,
     #[serde(default)]
     pub relic_bag: Vec<etheris_core::RelicInstance>,
+
+    #[serde(default)]
+    pub combat_styles: etheris_core::CharacterCombatStyles,
+    #[serde(default)]
+    pub active_blessings: etheris_core::ActiveBlessings,
+    #[serde(default)]
+    pub slayer: etheris_core::CharacterSlayerState,
+    #[serde(default)]
+    pub active_dungeon: Option<etheris_core::ActiveDungeonRun>,
+    #[serde(default)]
+    pub active_autofarm: Option<etheris_core::ActiveAutoFarmSession>,
 }
 
 const fn _default_generation() -> u32 {
@@ -391,6 +402,12 @@ impl CharacterModel {
             equipment: etheris_core::EquipmentLoadout::default(),
             upgraded_gear: vec![],
             relic_bag: vec![],
+
+            combat_styles: etheris_core::CharacterCombatStyles::default(),
+            active_blessings: etheris_core::ActiveBlessings::default(),
+            slayer: etheris_core::CharacterSlayerState::default(),
+            active_dungeon: None,
+            active_autofarm: None,
         }
     }
 
@@ -855,5 +872,112 @@ mod tests {
         assert_eq!(decoded.equipment, character.equipment);
         assert_eq!(decoded.upgraded_gear, character.upgraded_gear);
         assert_eq!(decoded.relic_bag, character.relic_bag);
+    }
+
+    #[test]
+    fn test_character_model_bson_roundtrip_with_phase_3_combat_v2_fields() {
+        let mut character = CharacterModel::new(
+            Id::new(3),
+            "Slayer".into(),
+            vec![],
+            vec![],
+            Default::default(),
+        );
+        let now = chrono::Utc::now();
+
+        character
+            .combat_styles
+            .add_xp(etheris_core::CombatStyle::Ranged, 1250);
+        character
+            .active_blessings
+            .toggle(etheris_core::EtherBlessingKind::Precision)
+            .unwrap();
+        character.slayer.coins = 75;
+        character.slayer.xp = 420;
+        character.slayer.streak = 2;
+        etheris_core::assign_slayer_contract(
+            &mut character.slayer,
+            Some(etheris_core::SlayerTier::Easy),
+            20,
+            now,
+        )
+        .unwrap();
+        character.active_dungeon = Some(etheris_core::ActiveDungeonRun {
+            dungeon_id: "rat_catacombs".into(),
+            current_wave: 1,
+            total_waves: 3,
+            started_at: now,
+            rest_used_on_wave: false,
+        });
+
+        let mut acc = etheris_core::AccountState::new("3".into());
+        etheris_core::record_bestiary_victory(&mut acc, "giant_rat", now, &[], true);
+        let player_snap = etheris_core::PlayerCombatSnapshot {
+            combat_style: etheris_core::CombatStyle::Ranged,
+            style_level: 5,
+            attack_power: 28,
+            defense: 10,
+            damage_reduction_pct: 5,
+            crit_chance_pct: 8,
+            max_resistance: 100,
+            max_vitality: 30,
+            max_ether: 30,
+            ether_regen_per_turn: 3,
+            active_blessings: vec![etheris_core::EtherBlessingKind::Precision],
+            anomaly_protections: vec![],
+            has_lifesteal_pct: 0,
+            turn_resistance_regen: 0,
+        };
+        let target_snap = etheris_core::AutoFarmTargetSnapshot {
+            target_kind: etheris_core::AutoFarmTargetKind::Enemy,
+            target_key: "giant_rat".into(),
+            enemy_id_for_slayer: Some("giant_rat".into()),
+            display_name: "Rato Gigante".into(),
+            combat_style: etheris_core::CombatStyle::Melee,
+            total_hp: 85,
+            barrier: 0,
+            attack_power: 12,
+            defense: 2,
+            anomaly: None,
+            waves: 1,
+            orbs_range: (10, 15),
+            xp_range: (20, 40),
+            drops: vec![],
+            relic_boss_key: None,
+            relic_drop_chance_pct: 0,
+        };
+        let (sess, _) = etheris_core::start_autofarm_session(
+            &acc,
+            player_snap,
+            target_snap,
+            100,
+            30,
+            Some("bread".into()),
+            60,
+            2,
+            30,
+            false,
+            now,
+        )
+        .unwrap();
+        character.active_autofarm = Some(sess);
+
+        let doc = bson::to_document(&character).unwrap();
+        let decoded: CharacterModel = bson::from_document(doc).unwrap();
+        assert_eq!(decoded.combat_styles, character.combat_styles);
+        assert_eq!(decoded.active_blessings, character.active_blessings);
+        assert_eq!(
+            decoded.slayer.active_contract.as_ref().map(|c| &c.enemy_id),
+            character.slayer.active_contract.as_ref().map(|c| &c.enemy_id)
+        );
+        assert_eq!(decoded.slayer.coins, 75);
+        assert_eq!(
+            decoded.active_dungeon.as_ref().map(|d| (&d.dungeon_id, d.current_wave)),
+            Some((&"rat_catacombs".to_string(), 1))
+        );
+        assert_eq!(
+            decoded.active_autofarm.as_ref().map(|a| &a.target.target_key),
+            Some(&"giant_rat".to_string())
+        );
     }
 }

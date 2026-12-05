@@ -2,7 +2,8 @@ use std::fmt::Display;
 
 use etheris_common::Probability;
 use etheris_core::{
-    GearStats, RelicPassive, MAX_CRIT_CHANCE_PCT, MAX_DAMAGE_REDUCTION_PCT,
+    apply_barrier_absorption, BattleAnomaly, CharacterCombatStyles, CombatStyle,
+    EtherBlessingKind, GearStats, RelicPassive, MAX_CRIT_CHANCE_PCT, MAX_DAMAGE_REDUCTION_PCT,
 };
 use etheris_data::emojis;
 use etheris_framework::CommandContext;
@@ -22,6 +23,7 @@ pub struct BattleApi<'a> {
 pub struct EffectiveDamage {
     pub damage_specifier: DamageSpecifier,
     pub amount: i32,
+    pub barrier_absorbed: i32,
     pub potency: u8,
     pub defended: bool,
     pub missed: bool,
@@ -33,7 +35,7 @@ impl Display for EffectiveDamage {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
             f,
-            "{} dano{}{}",
+            "{} dano{}{}{}",
             self.amount,
             if self.dodged {
                 " (DESVIOU)".to_string()
@@ -48,8 +50,21 @@ impl Display for EffectiveDamage {
                 " (💥 CRÍTICO)"
             } else {
                 ""
+            },
+            if self.barrier_absorbed > 0 && !self.missed && !self.dodged {
+                format!(" (🛡️ {} Barreira)", self.barrier_absorbed)
+            } else {
+                String::new()
             }
         )
+    }
+}
+
+pub const fn resolve_attack_style(attacker_style: CombatStyle, kind: DamageKind) -> CombatStyle {
+    if kind.is_physical() {
+        attacker_style
+    } else {
+        CombatStyle::Ether
     }
 }
 
@@ -68,6 +83,7 @@ pub const fn is_elemental_damage(kind: DamageKind) -> bool {
 pub fn apply_attacker_gear_bonuses(
     amount: i32,
     kind: DamageKind,
+    attack_style: CombatStyle,
     stats: &GearStats,
     target_low_hp: bool,
     passives: &[RelicPassive],
@@ -76,21 +92,36 @@ pub fn apply_attacker_gear_bonuses(
     if amount <= 0 {
         return amount;
     }
-    let offensive_bonus = match kind {
-        DamageKind::Physical | DamageKind::PhysicalCut => {
+    let offensive_bonus = match (kind, attack_style) {
+        (DamageKind::Physical | DamageKind::PhysicalCut, CombatStyle::Melee) => {
+            stats.physical_attack
+        }
+        (DamageKind::Physical | DamageKind::PhysicalCut, CombatStyle::Ranged) => {
+            stats.ranged_attack
+        }
+        (DamageKind::Physical | DamageKind::PhysicalCut, CombatStyle::Ether) => {
             stats.physical_attack.max(stats.ranged_attack)
         }
-        DamageKind::SpecialPhysical => {
-            stats.physical_attack.max(stats.ranged_attack) + (stats.ether_attack / 2)
+        (DamageKind::SpecialPhysical, CombatStyle::Melee) => {
+            stats.physical_attack + (stats.ether_attack / 2)
         }
-        DamageKind::Fire
-        | DamageKind::Ice
-        | DamageKind::Water
-        | DamageKind::Wind
-        | DamageKind::Electric
-        | DamageKind::Poisonous
-        | DamageKind::Cut
-        | DamageKind::Special => stats.ether_attack,
+        (DamageKind::SpecialPhysical, CombatStyle::Ranged) => {
+            stats.ranged_attack + (stats.ether_attack / 2)
+        }
+        (DamageKind::SpecialPhysical, CombatStyle::Ether) => {
+            stats.ether_attack + (stats.physical_attack.max(stats.ranged_attack) / 2)
+        }
+        (
+            DamageKind::Fire
+            | DamageKind::Ice
+            | DamageKind::Water
+            | DamageKind::Wind
+            | DamageKind::Electric
+            | DamageKind::Poisonous
+            | DamageKind::Cut
+            | DamageKind::Special,
+            _,
+        ) => stats.ether_attack,
     };
 
     let mut dmg = amount.saturating_add(offensive_bonus.max(0));
@@ -112,19 +143,22 @@ pub fn apply_attacker_gear_bonuses(
     dmg.max(0)
 }
 
-pub fn apply_defender_gear_mitigation(
+pub fn apply_defender_combat_mitigation(
     amount: i32,
     kind: DamageKind,
     stats: &GearStats,
     passives: &[RelicPassive],
+    iron_aegis: bool,
 ) -> i32 {
     if amount <= 0 {
         return 0;
     }
-    let flat_def = (stats.defense.max(0) as f32 * 0.45).floor() as i32;
+    let extra_def = if iron_aegis { 12 } else { 0 };
+    let flat_def = ((stats.defense.max(0) + extra_def) as f32 * 0.45).floor() as i32;
     let after_flat = (amount - flat_def).max(1);
 
-    let mut dr_pct = stats.damage_reduction_pct.clamp(0, MAX_DAMAGE_REDUCTION_PCT);
+    let extra_dr = if iron_aegis { 12 } else { 0 };
+    let mut dr_pct = stats.damage_reduction_pct.clamp(0, MAX_DAMAGE_REDUCTION_PCT) + extra_dr;
     if is_elemental_damage(kind) {
         let ward: i32 = passives
             .iter()
@@ -144,6 +178,15 @@ pub fn apply_defender_gear_mitigation(
             .round()
             .max(1.0) as i32
     }
+}
+
+pub fn apply_defender_gear_mitigation(
+    amount: i32,
+    kind: DamageKind,
+    stats: &GearStats,
+    passives: &[RelicPassive],
+) -> i32 {
+    apply_defender_combat_mitigation(amount, kind, stats, passives, false)
 }
 
 pub fn apply_overload_dampening(amount: f64, passives: &[RelicPassive]) -> f64 {
@@ -267,10 +310,11 @@ impl<'a> BattleApi<'a> {
     }
 
     pub async fn add_overload(&mut self, target_index: FighterIndex, amount: f64) {
-        let dampened = apply_overload_dampening(
-            amount,
-            &self.battle().get_fighter(target_index).relic_passives,
-        );
+        let target_ref = self.battle().get_fighter(target_index);
+        let mut dampened = apply_overload_dampening(amount, &target_ref.relic_passives);
+        if target_ref.has_active_blessing(EtherBlessingKind::ArcaneSurge) {
+            dampened *= 0.75;
+        }
         let fighter = self.battle_mut().get_fighter_mut(target_index);
         let base_overload = fighter.overload;
         fighter.overload += dampened;
@@ -363,16 +407,94 @@ impl<'a> BattleApi<'a> {
 
         let mut is_crit = false;
         if is_offensive_hit {
-            let target_health = self.battle().get_fighter(target_index).health();
+            let (target_health, target_combat_style, target_enemy_id) = {
+                let t = self.battle().get_fighter(target_index);
+                (t.health(), t.combat_style, t.enemy_id.clone())
+            };
             let target_low_hp = target_health.max > 0
                 && (target_health.value as f64 / target_health.max as f64) <= 0.40;
-            let crit_pct = culprit.gear_stats.crit_chance_pct.clamp(0, MAX_CRIT_CHANCE_PCT);
+
+            let attack_style = resolve_attack_style(culprit.combat_style, damage.kind);
+            let triangle = attack_style.triangle_against(target_combat_style);
+            let style_level = culprit.combat_styles.level(attack_style);
+
+            if damage.amount > 0 {
+                let mut dmg_f = (damage.amount as f64)
+                    * triangle.damage_multiplier()
+                    * CharacterCombatStyles::style_damage_multiplier(style_level);
+
+                if culprit.has_active_blessing(EtherBlessingKind::Fury) && damage.kind.is_physical()
+                {
+                    dmg_f *= 1.15;
+                }
+                if culprit.has_active_blessing(EtherBlessingKind::ArcaneSurge)
+                    && !damage.kind.is_physical()
+                {
+                    dmg_f *= 1.18;
+                }
+                if culprit.has_active_blessing(EtherBlessingKind::BarrierBreaker) {
+                    dmg_f *= 1.10;
+                }
+                if self
+                    .battle()
+                    .anomalies
+                    .contains(&BattleAnomaly::OverloadedArena)
+                    && attack_style == CombatStyle::Ether
+                {
+                    dmg_f *= 1.15;
+                }
+                if culprit.slayer_target_enemy_id.is_some()
+                    && target_enemy_id == culprit.slayer_target_enemy_id
+                {
+                    dmg_f *= 1.10;
+                }
+
+                damage.amount = dmg_f.round().max(1.0) as i32;
+            }
+
+            if damage.accuracy < u8::MAX {
+                let tri_acc = ((damage.accuracy as f64) * triangle.accuracy_multiplier())
+                    .round()
+                    .clamp(1.0, (u8::MAX - 1) as f64) as u8;
+                damage.accuracy = tri_acc;
+
+                let style_acc = CharacterCombatStyles::style_accuracy_bonus(style_level);
+                if style_acc > 0 {
+                    damage.accuracy = damage
+                        .accuracy
+                        .saturating_add(style_acc.min(255) as u8)
+                        .min(u8::MAX - 1);
+                }
+                if culprit.has_active_blessing(EtherBlessingKind::Precision) {
+                    damage.accuracy = damage.accuracy.saturating_add(12).min(u8::MAX - 1);
+                }
+            }
+
+            let precision_crit = if culprit.has_active_blessing(EtherBlessingKind::Precision) {
+                8
+            } else {
+                0
+            };
+            let instability_crit = if self
+                .battle()
+                .anomalies
+                .contains(&BattleAnomaly::EtherealInstability)
+            {
+                10
+            } else {
+                0
+            };
+            let crit_pct = (culprit.gear_stats.crit_chance_pct.clamp(0, MAX_CRIT_CHANCE_PCT)
+                + precision_crit
+                + instability_crit)
+                .clamp(0, 75);
             if damage.amount > 0 && crit_pct > 0 {
                 is_crit = self.battle_mut().rng.gen_bool(crit_pct as f64 / 100.0);
             }
             damage.amount = apply_attacker_gear_bonuses(
                 damage.amount,
                 damage.kind,
+                attack_style,
                 &culprit.gear_stats,
                 target_low_hp,
                 &culprit.relic_passives,
@@ -437,11 +559,13 @@ impl<'a> BattleApi<'a> {
         }
 
         if is_offensive_hit {
-            damage.amount = apply_defender_gear_mitigation(
+            let target_aegis = target.has_active_blessing(EtherBlessingKind::IronAegis);
+            damage.amount = apply_defender_combat_mitigation(
                 damage.amount,
                 damage.kind,
                 &target.gear_stats,
                 &target.relic_passives,
+                target_aegis,
             );
         }
 
@@ -510,14 +634,39 @@ impl<'a> BattleApi<'a> {
             damage.balance_effectiveness = damage.balance_effectiveness.saturating_mul(3);
         }
 
+        let mut barrier_absorbed = 0;
+        let mut hp_damage = damage.amount;
+        let mut broke_barrier = false;
+
+        if !missed && damage.amount > 0 && target.barrier.value > 0 {
+            let res = apply_barrier_absorption(
+                &mut target.barrier,
+                damage.amount,
+                culprit.has_active_blessing(EtherBlessingKind::BarrierBreaker),
+            );
+            barrier_absorbed = res.absorbed;
+            hp_damage = res.remaining_damage;
+            broke_barrier = res.broke_barrier;
+        }
+
         let target_name = target.name.clone();
 
-        let potency = ((damage.amount as f32 / target.health().max as f32) * 100.0)
+        let potency = ((hp_damage as f32 / target.health().max as f32) * 100.0)
             .round()
             .clamp(0.0, 100.0) as u8;
 
-        target.take_damage(culprit_index, damage);
-        target.balance = target.balance.saturating_sub(damage.balance_effectiveness);
+        let mut hp_specifier = damage;
+        hp_specifier.amount = hp_damage;
+
+        if hp_damage > 0 {
+            target.take_damage(culprit_index, hp_specifier);
+        }
+        let balance_loss = if broke_barrier {
+            damage.balance_effectiveness.saturating_add(15)
+        } else {
+            damage.balance_effectiveness
+        };
+        target.balance = target.balance.saturating_sub(balance_loss);
 
         let falling_prob = calculate_falling_probability(
             target.balance,
@@ -532,7 +681,11 @@ impl<'a> BattleApi<'a> {
         self.battle_mut()
             .turn_end_queues
             .damages
-            .push((damage, target_index));
+            .push((hp_specifier, target_index));
+
+        if broke_barrier {
+            self.defer_message(format!("💥 A **Barreira** de **{target_name}** foi quebrada!"));
+        }
 
         if missed {
             self.battle_mut()
@@ -643,7 +796,7 @@ impl<'a> BattleApi<'a> {
             }
         }
 
-        if !missed && damage.amount > 0 && is_offensive_hit {
+        if !missed && hp_damage > 0 && is_offensive_hit {
             let lifesteal_pct: i32 = culprit
                 .relic_passives
                 .iter()
@@ -653,7 +806,7 @@ impl<'a> BattleApi<'a> {
                 })
                 .sum();
             if lifesteal_pct > 0 && !self.battle().get_fighter(culprit_index).is_defeated {
-                let heal_amt = ((damage.amount as f64) * (lifesteal_pct.min(100) as f64 / 100.0))
+                let heal_amt = ((hp_damage as f64) * (lifesteal_pct.min(100) as f64 / 100.0))
                     .round()
                     .max(1.0) as i32;
                 let culprit_name = culprit.name.clone();
@@ -664,7 +817,9 @@ impl<'a> BattleApi<'a> {
                     "🩸 **{culprit_name}** absorveu **{heal_amt}** de vida com sua Relíquia!"
                 ));
             }
+        }
 
+        if !missed && (hp_damage > 0 || barrier_absorbed > 0) && is_offensive_hit {
             let bleed_pct: i32 = culprit
                 .relic_passives
                 .iter()
@@ -689,8 +844,9 @@ impl<'a> BattleApi<'a> {
         }
 
         EffectiveDamage {
-            damage_specifier: damage,
-            amount: damage.amount,
+            damage_specifier: hp_specifier,
+            amount: hp_damage,
+            barrier_absorbed,
             potency,
             defended,
             missed,
@@ -860,6 +1016,7 @@ mod tests {
         let boosted = apply_attacker_gear_bonuses(
             40,
             DamageKind::Physical,
+            CombatStyle::Melee,
             &atk_stats,
             true,
             &[RelicPassive::ExecutionDamagePct(25)],
@@ -867,6 +1024,17 @@ mod tests {
         );
         // (40 + 20) * 1.25 = 75 -> crit * 1.5 = 113
         assert_eq!(boosted, 113);
+
+        let boosted_ether = apply_attacker_gear_bonuses(
+            40,
+            DamageKind::Fire,
+            CombatStyle::Ether,
+            &atk_stats,
+            false,
+            &[],
+            false,
+        );
+        assert_eq!(boosted_ether, 70);
 
         let def_stats = GearStats {
             defense: 40,               // flat -18
@@ -876,6 +1044,11 @@ mod tests {
         let mitigated_phys = apply_defender_gear_mitigation(100, DamageKind::Physical, &def_stats, &[]);
         // (100 - 18) * 0.50 = 41
         assert_eq!(mitigated_phys, 41);
+
+        let mitigated_aegis =
+            apply_defender_combat_mitigation(100, DamageKind::Physical, &def_stats, &[], true);
+        // (100 - floor((40+12)*0.45)=23) = 77 -> DR 62% -> 77 * 0.38 = 29
+        assert!(mitigated_aegis < mitigated_phys);
 
         let mitigated_elem = apply_defender_gear_mitigation(
             100,
@@ -894,5 +1067,57 @@ mod tests {
 
         let dampened = apply_overload_dampening(20.0, &[RelicPassive::OverloadDampeningPct(35)]);
         assert!((dampened - 13.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn test_resolve_attack_style_and_display_barrier() {
+        assert_eq!(
+            resolve_attack_style(CombatStyle::Ranged, DamageKind::Physical),
+            CombatStyle::Ranged
+        );
+        assert_eq!(
+            resolve_attack_style(CombatStyle::Melee, DamageKind::Fire),
+            CombatStyle::Ether
+        );
+
+        let ed = EffectiveDamage {
+            damage_specifier: DamageSpecifier::default(),
+            amount: 25,
+            barrier_absorbed: 40,
+            potency: 10,
+            defended: false,
+            missed: false,
+            dodged: false,
+            critical: true,
+        };
+        let rendered = ed.to_string();
+        assert!(rendered.contains("25 dano"));
+        assert!(rendered.contains("CRÍTICO"));
+        assert!(rendered.contains("40 Barreira"));
+    }
+
+    #[test]
+    fn test_all_dungeons_and_slayer_targets_reference_valid_enemies() {
+        for dungeon in etheris_core::ALL_DUNGEONS {
+            for wave in dungeon.waves {
+                for eid in wave.enemy_ids {
+                    assert!(
+                        crate::data::enemies::get_enemy_by_id(eid).is_some(),
+                        "Dungeon '{}' wave '{}' references unknown enemy '{}'",
+                        dungeon.id,
+                        wave.name,
+                        eid
+                    );
+                }
+            }
+        }
+
+        for target in etheris_core::ALL_SLAYER_TARGETS {
+            assert!(
+                crate::data::enemies::get_enemy_by_id(target.enemy_id).is_some(),
+                "Slayer target '{}' does not exist in ALL_ENEMIES",
+                target.enemy_id
+            );
+        }
     }
 }

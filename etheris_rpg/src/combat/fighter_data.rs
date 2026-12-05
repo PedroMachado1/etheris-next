@@ -1,9 +1,12 @@
 use etheris_common::{calculate_power_level, Attribute};
-use etheris_core::{GearStats, RelicPassive};
+use etheris_core::{
+    default_barrier_for_boss, BattleAnomaly, CharacterCombatStyles, CombatStyle, EtherBlessingKind,
+    GearStats, RelicPassive,
+};
 use etheris_data::{items, personality::Personality, weapon::WeaponKind, BossKind, SkillKind};
 use etheris_database::{
     character_model::{BattleAction, CharacterModel},
-    equipment_service::effective_character_loadout,
+    equipment_service::{boss_kind_to_key, effective_character_loadout},
 };
 use etheris_discord::twilight_model::user::User;
 
@@ -20,6 +23,7 @@ pub struct FighterData {
     pub name: String,
     pub user: Option<User>,
     pub boss: Option<BossKind>,
+    pub enemy_id: Option<String>,
 
     pub brain: Option<BrainKind>,
     pub actions: Vec<BattleAction>,
@@ -37,11 +41,44 @@ pub struct FighterData {
     pub gear_stats: GearStats,
     pub relic_passives: Vec<RelicPassive>,
 
+    pub combat_style: CombatStyle,
+    pub combat_styles: CharacterCombatStyles,
+    pub barrier: Attribute,
+    pub active_blessings: Vec<EtherBlessingKind>,
+    pub anomaly_protections: Vec<BattleAnomaly>,
+    pub slayer_target_enemy_id: Option<String>,
+
     pub resistance: Attribute,
     pub vitality: Attribute,
     pub ether: Attribute,
 
     pub drop: Reward,
+}
+
+pub fn infer_enemy_combat_style(enemy: &Enemy) -> CombatStyle {
+    if matches!(
+        enemy.identifier,
+        "hunter"
+            | "newbie_hunter"
+            | "rock_thrower"
+            | "desert_nomad"
+            | "cactoid"
+            | "ethereal_hunter"
+            | "small_scorpion"
+            | "thornbeast"
+    ) {
+        return CombatStyle::Ranged;
+    }
+
+    if matches!(
+        enemy.boss,
+        Some(BossKind::Garhyan | BossKind::Ethria | BossKind::MicrolordDiabolius)
+    ) || (enemy.intelligence as f32) >= (enemy.strength as f32) * 1.25
+    {
+        return CombatStyle::Ether;
+    }
+
+    CombatStyle::Melee
 }
 
 pub fn scale_attribute_with_bonus(base: Attribute, bonus: i32) -> Attribute {
@@ -96,12 +133,15 @@ impl FighterData {
         let loadout = effective_character_loadout(character);
         let gear_stats = loadout.total_stats();
         let relic_passives = loadout.active_relic_passives();
+        let combat_style = loadout.active_combat_style();
+        let anomaly_protections = loadout.anomaly_protections();
 
         Self {
             team,
             name: character.name.to_owned(),
             user: Some(user),
             boss: None,
+            enemy_id: None,
 
             brain: None,
             actions: character.actions.iter().copied().collect(),
@@ -135,6 +175,18 @@ impl FighterData {
             weapon: character.weapon,
             gear_stats,
             relic_passives,
+
+            combat_style,
+            combat_styles: character.combat_styles.clone(),
+            barrier: Attribute::from(0),
+            active_blessings: character.active_blessings.active.clone(),
+            anomaly_protections,
+            slayer_target_enemy_id: character
+                .slayer
+                .active_contract
+                .as_ref()
+                .map(|c| c.enemy_id.clone()),
+
             immunities: BodyImmunities::new(),
 
             drop,
@@ -142,10 +194,17 @@ impl FighterData {
     }
 
     pub fn new_from_enemy(team: u8, drop: Reward, enemy: Enemy) -> Self {
+        let combat_style = infer_enemy_combat_style(&enemy);
+        let barrier_val = enemy
+            .boss
+            .map(|b| default_barrier_for_boss(boss_kind_to_key(b)))
+            .unwrap_or(0);
+
         FighterData {
             team,
             personalities: enemy.personalities.to_owned(),
             boss: enemy.boss,
+            enemy_id: Some(enemy.identifier.to_string()),
             drop,
             brain: Some(enemy.brain),
             actions: vec![BattleAction::ControlPower],
@@ -161,6 +220,12 @@ impl FighterData {
             weapon: enemy.weapon,
             gear_stats: GearStats::default(),
             relic_passives: Vec::new(),
+            combat_style,
+            combat_styles: CharacterCombatStyles::default(),
+            barrier: Attribute::from(barrier_val),
+            active_blessings: Vec::new(),
+            anomaly_protections: Vec::new(),
+            slayer_target_enemy_id: None,
             skills: enemy.skills.to_vec(),
             immunities: enemy.immunities,
         }

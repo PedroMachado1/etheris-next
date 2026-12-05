@@ -2,6 +2,7 @@ pub mod account_commands;
 pub mod account_model;
 pub mod character_commands;
 pub mod character_model;
+pub mod combat_v2_service;
 pub mod common;
 pub mod cooldown;
 pub mod equipment_service;

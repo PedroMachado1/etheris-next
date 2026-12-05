@@ -3,6 +3,7 @@ use std::ops::Mul;
 use crate::*;
 use common::*;
 use etheris_common::Probability;
+use etheris_core::BattleAnomaly;
 use etheris_data::emojis;
 use etheris_discord::EmbedField;
 use etheris_framework::Response;
@@ -519,6 +520,141 @@ pub async fn tick_cycle(
         }
     }
 
+    for anomaly in controller.battle.anomalies.clone() {
+        let mut triggered = false;
+        for &fighter_index in fighters {
+            let f = controller.battle.get_fighter(fighter_index).clone();
+            if f.is_defeated {
+                continue;
+            }
+            match anomaly {
+                BattleAnomaly::OverloadedArena => {
+                    let mut api = BattleApi::new(controller);
+                    api.fighter_index = fighter_index;
+                    api.target_index = fighter_index;
+                    api.add_overload(fighter_index, 8.0).await;
+                    triggered = true;
+                }
+                BattleAnomaly::FrostbiteAura => {
+                    if !f.anomaly_protections.contains(&BattleAnomaly::FrostbiteAura)
+                        && f.body_immunities.get_resistance(ImmunityKind::Ice) < 0.8
+                    {
+                        if f.resistance.value > 1 {
+                            let chip = ((f.resistance.max as f64 * 0.05).round() as i32).max(5);
+                            let fm = controller.battle.get_fighter_mut(fighter_index);
+                            fm.resistance.value = (fm.resistance.value - chip).max(1);
+                        }
+                        let mut api = BattleApi::new(controller);
+                        api.fighter_index = fighter_index;
+                        api.target_index = fighter_index;
+                        api.apply_effect(
+                            fighter_index,
+                            Effect::new(EffectKind::Ice, 15, fighter_index),
+                        )
+                        .await;
+                        triggered = true;
+                    }
+                }
+                BattleAnomaly::ToxicMiasma => {
+                    if !f.anomaly_protections.contains(&BattleAnomaly::ToxicMiasma)
+                        && f.body_immunities.get_resistance(ImmunityKind::Poison) < 0.9
+                    {
+                        let mut api = BattleApi::new(controller);
+                        api.fighter_index = fighter_index;
+                        api.target_index = fighter_index;
+                        api.apply_effect(
+                            fighter_index,
+                            Effect::new(EffectKind::Poisoned, 15, fighter_index),
+                        )
+                        .await;
+                        triggered = true;
+                    }
+                }
+                BattleAnomaly::ScorchingHeat => {
+                    if !f.anomaly_protections.contains(&BattleAnomaly::ScorchingHeat)
+                        && f.body_immunities.get_resistance(ImmunityKind::Fire) < 0.8
+                    {
+                        let drain = ((f.ether.max as f64 * 0.15).round() as i32).max(2);
+                        controller
+                            .battle
+                            .get_fighter_mut(fighter_index)
+                            .ether
+                            .remove(drain);
+                        let mut api = BattleApi::new(controller);
+                        api.fighter_index = fighter_index;
+                        api.target_index = fighter_index;
+                        api.apply_effect(
+                            fighter_index,
+                            Effect::new(EffectKind::Flaming, 15, fighter_index),
+                        )
+                        .await;
+                        triggered = true;
+                    }
+                }
+                BattleAnomaly::RegenerativeCarapace => {
+                    if f.user.is_none() {
+                        if f.barrier.max > 0 && f.barrier.value > 0 {
+                            let regen = ((f.barrier.max as f64 * 0.10).round() as i32).max(15);
+                            controller
+                                .battle
+                                .get_fighter_mut(fighter_index)
+                                .barrier
+                                .add(regen);
+                            triggered = true;
+                        } else if f.boss.is_some() && f.resistance.value > 0 {
+                            let regen =
+                                ((f.resistance.max as f64 * 0.05).round() as i32).max(20);
+                            controller
+                                .battle
+                                .get_fighter_mut(fighter_index)
+                                .resistance
+                                .add(regen);
+                            triggered = true;
+                        }
+                    }
+                }
+                BattleAnomaly::EtherealInstability => {
+                    if !f
+                        .anomaly_protections
+                        .contains(&BattleAnomaly::EtherealInstability)
+                    {
+                        let drain = ((f.ether.max as f64 * 0.08).round() as i32).max(4);
+                        controller
+                            .battle
+                            .get_fighter_mut(fighter_index)
+                            .ether
+                            .remove(drain);
+                        triggered = true;
+                    }
+                }
+            }
+        }
+
+        if triggered {
+            let msg = match anomaly {
+                BattleAnomaly::OverloadedArena => {
+                    "⚡ **Arena Sobrecarregada** aumentou a sobrecarga dos combatentes em +8%!"
+                }
+                BattleAnomaly::FrostbiteAura => {
+                    "❄️ **Aura Glacial** desgastou e congelou combatentes desprotegidos!"
+                }
+                BattleAnomaly::ToxicMiasma => {
+                    "☠️ **Miasma Tóxico** aplicou veneno nos combatentes sem máscara!"
+                }
+                BattleAnomaly::ScorchingHeat => {
+                    "🔥 **Calor Escaldante** drenou Éter e queimou combatentes sem proteção!"
+                }
+                BattleAnomaly::RegenerativeCarapace => {
+                    "🛡️ **Carapaça Regenerativa** restaurou a proteção dos inimigos!"
+                }
+                BattleAnomaly::EtherealInstability => {
+                    "🌀 **Instabilidade Etérea** drenou Éter dos combatentes sem lanterna!"
+                }
+            };
+            controller.emit_turn_message(msg);
+        }
+    }
+
     Ok(())
 }
 
@@ -536,7 +672,18 @@ pub fn create_fighter_embed_fields(
         String::new()
     };
 
-    let mut displays = vec![];
+    let mut displays = vec![format!(
+        "{} **{}**",
+        fighter.combat_style.emoji(),
+        fighter.combat_style.display_name()
+    )];
+
+    if fighter.barrier.max > 0 && fighter.barrier.value > 0 {
+        displays.push(format!(
+            "🛡️ **Barreira**: {}/{}",
+            fighter.barrier.value, fighter.barrier.max
+        ));
+    }
 
     if fighter.resistance.value > 0 {
         displays.push(format!(
@@ -551,6 +698,21 @@ pub fn create_fighter_embed_fields(
     }
 
     displays.push(format!("{} {}", emojis::ETHER, fighter.ether.value));
+
+    if !fighter.active_blessings.is_empty() {
+        let labels = fighter
+            .active_blessings
+            .iter()
+            .map(|b| format!("{}{}", b.emoji(), b.display_name()))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let suffix = if fighter.blessings_suspended {
+            " *(suspensas)*"
+        } else {
+            ""
+        };
+        displays.push(format!("✨ **Bênçãos**: {labels}{suffix}"));
+    }
 
     if fighter.overload > 5.0 {
         displays.push(format!("🧨 **Sobrecarga**: {}%", fighter.overload as i64));

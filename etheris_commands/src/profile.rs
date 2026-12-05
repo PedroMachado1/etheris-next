@@ -1,4 +1,4 @@
-use etheris_core::EquipmentSlot;
+use etheris_core::{get_dungeon, CombatStyle, EquipmentSlot};
 use etheris_database::equipment_service::effective_character_loadout;
 use etheris_rpg::{list::get_boxed_skill_from_kind, Fighter, FighterData};
 
@@ -58,6 +58,38 @@ pub async fn profile(
         combat_style.emoji(),
         combat_style.display_name()
     );
+    let styles_line = format!(
+        "**Estilos**: ⚔️ `Nv {}` · 🏹 `Nv {}` · 🔮 `Nv {}`",
+        character.combat_styles.level(CombatStyle::Melee),
+        character.combat_styles.level(CombatStyle::Ranged),
+        character.combat_styles.level(CombatStyle::Ether),
+    );
+    let blessings_line = if character.active_blessings.is_empty() {
+        String::from("**Bênçãos**: Nenhuma")
+    } else {
+        let labels = character
+            .active_blessings
+            .active
+            .iter()
+            .map(|b| format!("{} {}", b.emoji(), b.display_name()))
+            .collect::<Vec<_>>()
+            .join(", ");
+        format!("**Bênçãos**: {labels}")
+    };
+    let combat_bg_line = if let Some(af) = &character.active_autofarm {
+        format!("\n**Auto-Farm Ativo**: 🤖 `{}`", af.target.display_name)
+    } else if let Some(d_run) = &character.active_dungeon {
+        let d_name = get_dungeon(&d_run.dungeon_id)
+            .map(|d| d.display_name)
+            .unwrap_or(&d_run.dungeon_id);
+        format!(
+            "\n**Dungeon Ativa**: 🏰 `{d_name}` (`{}/{}`)",
+            d_run.current_wave + 1,
+            d_run.total_waves
+        )
+    } else {
+        String::new()
+    };
 
     let embed = EmbedBuilder::new()
         .set_author(EmbedAuthor {
@@ -66,7 +98,7 @@ pub async fn profile(
         })
         .set_color(Color::BLURPLE)
         .set_description(format!(
-            "**Geração**: `#{}`\n{}\n{}\n{}\n**Habilidades**: {}\n**Nível de Poder**: `{} PL`\n{}",
+            "**Geração**: `#{}`\n{}\n{}\n{}\n{}\n{}\n**Habilidades**: {}\n**Nível de Poder**: `{} PL`\n{}{}",
             character.generation,
             character
                 .personalities
@@ -76,6 +108,8 @@ pub async fn profile(
                 .join(", "),
             weapon_line,
             equipment_line,
+            styles_line,
+            blessings_line,
             character
                 .skills
                 .iter()
@@ -83,7 +117,8 @@ pub async fn profile(
                 .collect::<Vec<_>>()
                 .join(", "),
             fighter.pl,
-            idle_status_line
+            idle_status_line,
+            combat_bg_line
         ))
         .add_field_with_emoji(
             Emoji::from_unicode("📄"),

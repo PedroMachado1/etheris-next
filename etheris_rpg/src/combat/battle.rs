@@ -4,7 +4,9 @@ use std::{
     ops::{Add, Sub},
 };
 
+use etheris_core::{default_anomalies_for_boss, BattleAnomaly, EtherBlessingKind};
 use etheris_data::world::regions::WorldRegion;
+use etheris_database::equipment_service::boss_kind_to_key;
 use rand::{
     rngs::StdRng,
     seq::{IteratorRandom, SliceRandom},
@@ -89,6 +91,7 @@ pub struct Battle {
 
     pub state: BattleState,
     pub settings: BattleSettings,
+    pub anomalies: Vec<BattleAnomaly>,
 
     pub turn_end_queues: TurnEndQueues,
     pub deferred_turn_messages: Vec<String>,
@@ -120,8 +123,20 @@ impl Battle {
             })
             .collect::<Vec<_>>();
 
+        let mut anomalies = Vec::new();
+        for f in fighters.iter() {
+            if let Some(boss) = f.boss {
+                for &anom in default_anomalies_for_boss(boss_kind_to_key(boss)) {
+                    if !anomalies.contains(&anom) {
+                        anomalies.push(anom);
+                    }
+                }
+            }
+        }
+
         let mut battle = Battle {
             settings,
+            anomalies,
             rng: StdRng::from_entropy(),
             fighters,
             fighters_queue: alive_fighters.clone().into(),
@@ -151,6 +166,12 @@ impl Battle {
         battle.next_fighter();
 
         Ok(battle)
+    }
+
+    pub fn add_anomaly(&mut self, anomaly: BattleAnomaly) {
+        if !self.anomalies.contains(&anomaly) {
+            self.anomalies.push(anomaly);
+        }
     }
 
     pub fn full_teams(&self) -> HashMap<u8, Vec<Fighter>> {
@@ -348,6 +369,36 @@ impl Battle {
                     .sum();
                 if res_regen > 0 {
                     fighter.resistance.add(res_regen);
+                }
+            }
+
+            if alive_fighter == self.current_fighter
+                && !fighter.active_blessings.is_empty()
+                && !fighter.is_defeated
+            {
+                let blessing_cost: i32 = fighter
+                    .active_blessings
+                    .iter()
+                    .map(|b| b.ether_per_turn())
+                    .sum();
+                if fighter.ether.value >= blessing_cost {
+                    fighter.ether.remove(blessing_cost);
+                    fighter.blessings_suspended = false;
+                    if fighter
+                        .active_blessings
+                        .contains(&EtherBlessingKind::VitalPulse)
+                        && fighter.resistance.value > 0
+                    {
+                        let vital_regen =
+                            ((fighter.resistance.max as f64 * 0.05).round() as i32).max(10);
+                        fighter.resistance.add(vital_regen);
+                    }
+                } else if !fighter.blessings_suspended {
+                    fighter.blessings_suspended = true;
+                    this_turn_history.messages.push(format!(
+                        "⏸️ **{}** ficou sem Éter suficiente e suas Bênçãos foram suspensas.",
+                        fighter.name
+                    ));
                 }
             }
 

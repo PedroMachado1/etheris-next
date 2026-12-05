@@ -7,7 +7,9 @@ use std::{
 
 use bitflags::bitflags;
 use etheris_common::{calculate_power_level, Attribute, Probability};
-use etheris_core::{GearStats, RelicPassive};
+use etheris_core::{
+    BattleAnomaly, CharacterCombatStyles, CombatStyle, EtherBlessingKind, GearStats, RelicPassive,
+};
 use etheris_data::{
     items::{self, Item},
     personality::Personality,
@@ -351,6 +353,15 @@ pub struct Fighter {
     pub gear_stats: GearStats,
     pub relic_passives: Vec<RelicPassive>,
 
+    pub enemy_id: Option<String>,
+    pub combat_style: CombatStyle,
+    pub combat_styles: CharacterCombatStyles,
+    pub barrier: Attribute,
+    pub active_blessings: Vec<EtherBlessingKind>,
+    pub blessings_suspended: bool,
+    pub anomaly_protections: Vec<BattleAnomaly>,
+    pub slayer_target_enemy_id: Option<String>,
+
     pub overload: f64,
     pub resistance: Attribute,
     pub vitality: Attribute,
@@ -425,6 +436,15 @@ impl Fighter {
             gear_stats: data.gear_stats,
             relic_passives: data.relic_passives,
 
+            enemy_id: data.enemy_id,
+            combat_style: data.combat_style,
+            combat_styles: data.combat_styles,
+            barrier: data.barrier,
+            active_blessings: data.active_blessings,
+            blessings_suspended: false,
+            anomaly_protections: data.anomaly_protections,
+            slayer_target_enemy_id: data.slayer_target_enemy_id,
+
             overload: 0.0,
             resistance: data.resistance,
             vitality: data.vitality,
@@ -443,6 +463,10 @@ impl Fighter {
             self.resistance.value + self.vitality.value,
             self.resistance.max + self.vitality.max,
         )
+    }
+
+    pub fn has_active_blessing(&self, kind: EtherBlessingKind) -> bool {
+        !self.blessings_suspended && self.active_blessings.contains(&kind)
     }
 
     pub fn height_above_ground(&self) -> u8 {

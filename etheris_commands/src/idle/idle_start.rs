@@ -42,6 +42,17 @@ pub async fn idle_start(
     };
 
     let mut character = parse_user_character!(ctx, author);
+    if character.active_autofarm.is_some() {
+        ctx.reply(
+            Response::new_user_reply(
+                &author,
+                "você possui uma sessão de Auto-Farm ativa! Encerre com **/autofarm parar** antes de iniciar uma profissão idle.",
+            )
+            .add_emoji_prefix(emojis::ERROR),
+        )
+        .await?;
+        return Ok(());
+    }
     let mut account = ctx
         .db()
         .accounts()

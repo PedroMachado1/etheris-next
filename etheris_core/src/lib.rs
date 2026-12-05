@@ -1,19 +1,27 @@
 pub mod account;
+pub mod autofarm;
+pub mod combat_v2;
+pub mod dungeons;
 pub mod equipment;
 pub mod event_log;
 pub mod idle;
 pub mod lineage;
 pub mod mastery;
 pub mod professions;
+pub mod slayer;
 pub mod world;
 
 pub use account::*;
+pub use autofarm::*;
+pub use combat_v2::*;
+pub use dungeons::*;
 pub use equipment::*;
 pub use event_log::*;
 pub use idle::*;
 pub use lineage::*;
 pub use mastery::*;
 pub use professions::*;
+pub use slayer::*;
 pub use world::*;
 
 #[cfg(test)]

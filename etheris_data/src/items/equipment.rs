@@ -47,6 +47,11 @@ pub const ALL_ITEMS: &[Item] = &[
     SUNLEAF_TALISMAN,
     FROST_PENDANT,
     ASTRAL_AMULET,
+    // Slayer Environmental Protection (4)
+    SLAYER_MIASMA_MASK,
+    SLAYER_DESERT_VEIL,
+    SLAYER_FROST_CLOAK,
+    SLAYER_ETHER_LANTERN,
 ];
 
 const fn equip_item(
@@ -136,3 +141,13 @@ pub const SUNLEAF_TALISMAN: Item =
     equip_item("sunleaf_talisman", "Talismã de Folha Solar", "📿", 740, 245);
 pub const FROST_PENDANT: Item = equip_item("frost_pendant", "Pingente Glacial", "📿", 2200, 720);
 pub const ASTRAL_AMULET: Item = equip_item("astral_amulet", "Amuleto Astral", "📿", 5200, 1700);
+
+// --- Slayer Environmental Protection (4) ---
+pub const SLAYER_MIASMA_MASK: Item =
+    equip_item("slayer_miasma_mask", "Máscara Anti-Miasma", "😷", 900, 300);
+pub const SLAYER_DESERT_VEIL: Item =
+    equip_item("slayer_desert_veil", "Véu do Deserto", "🧣", 1600, 520);
+pub const SLAYER_FROST_CLOAK: Item =
+    equip_item("slayer_frost_cloak", "Manto Contra-Gelo", "🧥", 2800, 920);
+pub const SLAYER_ETHER_LANTERN: Item =
+    equip_item("slayer_ether_lantern", "Lanterna Etérea", "🏮", 4600, 1500);

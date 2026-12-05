@@ -210,4 +210,29 @@ mod tests {
             );
         }
     }
+
+    #[test]
+    fn test_phase_3_slayer_protection_equipment_exist_and_are_stackable() {
+        let required_ids = [
+            "slayer_miasma_mask",
+            "slayer_desert_veil",
+            "slayer_frost_cloak",
+            "slayer_ether_lantern",
+        ];
+
+        for id in required_ids {
+            let item = get_item(id).unwrap_or_else(|| panic!("Missing Phase 3 equipment: {id}"));
+            assert!(
+                item.stackable,
+                "Phase 3 equipment '{}' must be stackable",
+                item.identifier
+            );
+            assert!(
+                item.tags.contains(&ItemTag::Equipment),
+                "Phase 3 equipment '{}' must have ItemTag::Equipment",
+                item.identifier
+            );
+        }
+        assert_eq!(equipment::ALL_ITEMS.len(), 42);
+    }
 }

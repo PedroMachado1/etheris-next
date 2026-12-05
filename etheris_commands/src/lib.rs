@@ -23,12 +23,15 @@ macro_rules! register_command {
 
 mod adm;
 mod allocate;
+mod autofarm;
 mod battle;
+mod bencaos;
 mod common;
 mod consume;
 mod craft;
 mod daily;
 mod deallocate;
+mod dungeon;
 mod equip;
 mod equipment;
 mod event_log;
@@ -52,6 +55,7 @@ mod rest;
 mod sell;
 mod shop;
 mod skills;
+mod slayer;
 mod stats;
 mod study;
 mod train;
@@ -112,7 +116,11 @@ pub static COMMANDS: Lazy<CommandMap> = Lazy::new(|| {
     register_command!(map, adm::AdmCommand);
     register_command!(map, sell::SellCommand);
     register_command!(map, meditate::MeditateCommand);
+    register_command!(map, bencaos::BencaosCommand);
+    register_command!(map, dungeon::DungeonCommand);
+    register_command!(map, slayer::SlayerCommand);
 
+    autofarm::register_commands(&mut map);
     idle::register_commands(&mut map);
     send::register_commands(&mut map);
     skill::register_commands(&mut map);

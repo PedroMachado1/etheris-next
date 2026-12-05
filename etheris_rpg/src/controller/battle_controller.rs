@@ -5,13 +5,17 @@ use std::{
 
 use anyhow::bail;
 use etheris_common::{Color, Probability};
-use etheris_core::{create_boss_relic, EquippedGear, EquippedItem, EventLogKind};
+use etheris_core::{
+    create_boss_relic, record_bestiary_victory, CombatStyle, EquippedGear, EquippedItem,
+    EventLogKind,
+};
 use etheris_data::{items::get_item_by_weapon, BossKind, ItemValues};
 use etheris_database::{
     bson::oid::ObjectId,
     character_model::{DeathCause, DeathInfo},
+    combat_v2_service::record_character_slayer_kill,
     common::{DatabaseDateTime, InventoryItem},
-    equipment_service::boss_kind_to_key,
+    equipment_service::{boss_kind_to_key, effective_character_loadout},
 };
 use etheris_discord::{
     twilight_model::{
@@ -254,9 +258,13 @@ impl BattleController {
 
         if let Some(human_winner) = winners.iter().find_map(|w| w.user.clone()) {
             let mut dropped_relics = Vec::new();
+            let mut defeated_enemies: Vec<(String, String)> = Vec::new();
             if self.battle.settings.has_consequences {
                 for defeated_idx in self.battle.defeated_fighters.iter().copied() {
                     let defeated = self.battle.get_fighter(defeated_idx);
+                    if let Some(eid) = &defeated.enemy_id {
+                        defeated_enemies.push((eid.clone(), defeated.name.clone()));
+                    }
                     let Some(boss_kind) = defeated.boss else {
                         continue;
                     };
@@ -276,7 +284,7 @@ impl BattleController {
                 }
             }
 
-            if !rewards.is_empty() || !dropped_relics.is_empty() {
+            if !rewards.is_empty() || !dropped_relics.is_empty() || !defeated_enemies.is_empty() {
                 if let Some(mut character) = self
                     .ctx
                     .db()
@@ -300,8 +308,27 @@ impl BattleController {
                         }
                     }
 
+                    let mut style_note = None;
+                    if !defeated_enemies.is_empty() {
+                        let active_style =
+                            effective_character_loadout(&character).active_combat_style();
+                        let style_xp = (xp.max(15)) as u64;
+                        let (sb, sa) = character.combat_styles.add_xp(active_style, style_xp);
+                        if sa > sb {
+                            style_note = Some(format!(
+                                "{} **{}** subiu para o nível **{}**!",
+                                active_style.emoji(),
+                                active_style.display_name(),
+                                sa
+                            ));
+                        }
+                    }
+
                     let mut relic_lines = Vec::new();
-                    if !dropped_relics.is_empty() {
+                    let mut unlocked_autofarm_names = Vec::new();
+                    let mut slayer_notes = Vec::new();
+
+                    if !dropped_relics.is_empty() || !defeated_enemies.is_empty() {
                         let mut account = self
                             .ctx
                             .db()
@@ -327,6 +354,46 @@ impl BattleController {
                             ));
                             character.relic_bag.push(relic.clone());
                         }
+
+                        let dropped_item_ids: Vec<String> = items
+                            .iter()
+                            .map(|i| i.item.identifier.to_string())
+                            .collect();
+                        let now = DatabaseDateTime::now().0;
+                        for (eid, ename) in defeated_enemies.iter() {
+                            let rep = record_bestiary_victory(
+                                &mut account.state,
+                                eid,
+                                now,
+                                &dropped_item_ids,
+                                true,
+                            );
+                            if rep.newly_unlocked_autofarm {
+                                unlocked_autofarm_names.push(ename.clone());
+                            }
+                            if let Some(slayer_rep) =
+                                record_character_slayer_kill(&mut character, &mut account.state, eid)
+                            {
+                                let coins = slayer_rep
+                                    .coins_awarded
+                                    .saturating_add(slayer_rep.streak_bonus_coins);
+                                slayer_notes.push(format!(
+                                    "🎯 **Contrato Slayer concluído** ({})! +{} 🪙 · +{} XP (sequência `{}`)",
+                                    slayer_rep.enemy_name,
+                                    coins,
+                                    slayer_rep.xp_awarded,
+                                    slayer_rep.new_streak
+                                ));
+                            } else if let Some(c) = &character.slayer.active_contract {
+                                if c.enemy_id == *eid {
+                                    slayer_notes.push(format!(
+                                        "🎯 **Slayer:** `{}/{}` {}",
+                                        c.progress, c.required_kills, c.enemy_name
+                                    ));
+                                }
+                            }
+                        }
+
                         self.ctx.db().accounts().save(account).await?;
                     }
 
@@ -346,6 +413,18 @@ impl BattleController {
                             .collect::<Vec<_>>()
                             .join(", ")
                     );
+                    if let Some(note) = style_note {
+                        reward_text.push_str(&format!("\n{note}"));
+                    }
+                    if !unlocked_autofarm_names.is_empty() {
+                        reward_text.push_str(&format!(
+                            "\n🔓 **Auto-Farm desbloqueado no Bestiário:** `{}`",
+                            unlocked_autofarm_names.join("`, `")
+                        ));
+                    }
+                    for s_note in slayer_notes {
+                        reward_text.push_str(&format!("\n{s_note}"));
+                    }
                     if !relic_lines.is_empty() {
                         reward_text.push_str("\n\n**Relíquias Obtidas:**\n");
                         reward_text.push_str(&relic_lines.join("\n"));
@@ -776,13 +855,39 @@ impl BattleController {
                     }
                 }
 
-                // Default attack
+                // Default / Style attack
                 let mut damage = api.rng().gen_range(10..=15);
                 if is_kick {
                     damage += api.rng().gen_range(3..=6);
                 }
 
-                let damage = (damage as f32 * api.fighter().strength_multiplier() * 1.1) as i32;
+                let (mult, kind, verb) = if is_kick {
+                    (
+                        api.fighter().strength_multiplier() * 1.1,
+                        DamageKind::Physical,
+                        "chutou",
+                    )
+                } else {
+                    match api.fighter().combat_style {
+                        CombatStyle::Ether => (
+                            api.fighter().intelligence_multiplier() * 1.1,
+                            DamageKind::Special,
+                            "canalizou uma rajada de éter em",
+                        ),
+                        CombatStyle::Ranged => (
+                            api.fighter().mixed_multiplier(0.65, 0.35) * 1.1,
+                            DamageKind::Physical,
+                            "disparou contra",
+                        ),
+                        CombatStyle::Melee => (
+                            api.fighter().strength_multiplier() * 1.1,
+                            DamageKind::Physical,
+                            "atacou",
+                        ),
+                    }
+                };
+
+                let damage = (damage as f32 * mult) as i32;
 
                 let damage = api
                     .apply_damage(
@@ -790,7 +895,7 @@ impl BattleController {
                         DamageSpecifier {
                             culprit: fighter.index,
                             amount: damage,
-                            kind: DamageKind::Physical,
+                            kind,
                             balance_effectiveness: 5 + if is_kick { 10 } else { 0 },
                             accuracy: if is_kick { 60 } else { 90 },
                             effect: None,
@@ -801,9 +906,7 @@ impl BattleController {
                 let target_name = api.target().name.to_owned();
                 api.emit_message(format!(
                     "**{}** {} **{}** e causou **{damage}**",
-                    fighter_name,
-                    if is_kick { "chutou" } else { "atacou" },
-                    target_name
+                    fighter_name, verb, target_name
                 ));
             }
             BattleInput::Defend => {
@@ -1070,6 +1173,16 @@ impl BattleController {
             name: format!("Rodada de {}", current_fighter.name),
             icon_url: current_fighter.user.as_ref().map(|u| u.avatar_url()),
         });
+        if !self.battle.anomalies.is_empty() {
+            let anom_text = self
+                .battle
+                .anomalies
+                .iter()
+                .map(|a| a.to_string())
+                .collect::<Vec<_>>()
+                .join(" · ");
+            embed = embed.set_description(format!("**Anomalias da Arena:** {anom_text}"));
+        }
 
         let mut alive_fighters = self
             .battle
