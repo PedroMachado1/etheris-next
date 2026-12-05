@@ -3,7 +3,10 @@ use std::collections::BTreeMap;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
-use crate::event_log::EventLog;
+use crate::{
+    equipment::{EquipmentSlot, GearStats, RelicPassive},
+    event_log::EventLog,
+};
 
 pub const MAX_RELIC_VAULT_SLOTS: usize = 3;
 
@@ -33,6 +36,12 @@ pub struct RelicInstance {
     pub display_name: String,
     pub rarity: RelicRarity,
     pub passive_description: String,
+    #[serde(default)]
+    pub slot: EquipmentSlot,
+    #[serde(default)]
+    pub stats: GearStats,
+    #[serde(default)]
+    pub passive: Option<RelicPassive>,
 }
 
 impl RelicInstance {
@@ -43,6 +52,9 @@ impl RelicInstance {
             display_name: format!("Relíquia {id}"),
             rarity: RelicRarity::Rare,
             passive_description: "Passivo de teste".to_string(),
+            slot: EquipmentSlot::Amulet,
+            stats: GearStats::default(),
+            passive: None,
         }
     }
 }

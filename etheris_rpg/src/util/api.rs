@@ -1,6 +1,9 @@
 use std::fmt::Display;
 
 use etheris_common::Probability;
+use etheris_core::{
+    GearStats, RelicPassive, MAX_CRIT_CHANCE_PCT, MAX_DAMAGE_REDUCTION_PCT,
+};
 use etheris_data::emojis;
 use etheris_framework::CommandContext;
 use rand::{seq::SliceRandom, Rng};
@@ -23,13 +26,14 @@ pub struct EffectiveDamage {
     pub defended: bool,
     pub missed: bool,
     pub dodged: bool,
+    pub critical: bool,
 }
 
 impl Display for EffectiveDamage {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
             f,
-            "{} dano{}",
+            "{} dano{}{}",
             self.amount,
             if self.dodged {
                 " (DESVIOU)".to_string()
@@ -39,9 +43,119 @@ impl Display for EffectiveDamage {
                 format!(" ({})", emojis::SHIELD)
             } else {
                 String::new()
+            },
+            if self.critical && !self.missed && !self.dodged {
+                " (💥 CRÍTICO)"
+            } else {
+                ""
             }
         )
     }
+}
+
+pub const fn is_elemental_damage(kind: DamageKind) -> bool {
+    matches!(
+        kind,
+        DamageKind::Fire
+            | DamageKind::Ice
+            | DamageKind::Water
+            | DamageKind::Electric
+            | DamageKind::Poisonous
+            | DamageKind::Wind
+    )
+}
+
+pub fn apply_attacker_gear_bonuses(
+    amount: i32,
+    kind: DamageKind,
+    stats: &GearStats,
+    target_low_hp: bool,
+    passives: &[RelicPassive],
+    is_crit: bool,
+) -> i32 {
+    if amount <= 0 {
+        return amount;
+    }
+    let offensive_bonus = match kind {
+        DamageKind::Physical | DamageKind::PhysicalCut => {
+            stats.physical_attack.max(stats.ranged_attack)
+        }
+        DamageKind::SpecialPhysical => {
+            stats.physical_attack.max(stats.ranged_attack) + (stats.ether_attack / 2)
+        }
+        DamageKind::Fire
+        | DamageKind::Ice
+        | DamageKind::Water
+        | DamageKind::Wind
+        | DamageKind::Electric
+        | DamageKind::Poisonous
+        | DamageKind::Cut
+        | DamageKind::Special => stats.ether_attack,
+    };
+
+    let mut dmg = amount.saturating_add(offensive_bonus.max(0));
+    if target_low_hp && dmg > 0 {
+        let exec_pct: i32 = passives
+            .iter()
+            .filter_map(|p| match p {
+                RelicPassive::ExecutionDamagePct(pct) => Some(*pct as i32),
+                _ => None,
+            })
+            .sum();
+        if exec_pct > 0 {
+            dmg = ((dmg as f64) * (1.0 + exec_pct.min(100) as f64 / 100.0)).round() as i32;
+        }
+    }
+    if is_crit && dmg > 0 {
+        dmg = ((dmg as f64) * 1.5).round() as i32;
+    }
+    dmg.max(0)
+}
+
+pub fn apply_defender_gear_mitigation(
+    amount: i32,
+    kind: DamageKind,
+    stats: &GearStats,
+    passives: &[RelicPassive],
+) -> i32 {
+    if amount <= 0 {
+        return 0;
+    }
+    let flat_def = (stats.defense.max(0) as f32 * 0.45).floor() as i32;
+    let after_flat = (amount - flat_def).max(1);
+
+    let mut dr_pct = stats.damage_reduction_pct.clamp(0, MAX_DAMAGE_REDUCTION_PCT);
+    if is_elemental_damage(kind) {
+        let ward: i32 = passives
+            .iter()
+            .filter_map(|p| match p {
+                RelicPassive::ElementalWardPct(pct) => Some(*pct as i32),
+                _ => None,
+            })
+            .sum();
+        dr_pct += ward.max(0);
+    }
+
+    let combined_dr = dr_pct.clamp(0, 75);
+    if combined_dr == 0 {
+        after_flat
+    } else {
+        ((after_flat as f64) * (1.0 - combined_dr as f64 / 100.0))
+            .round()
+            .max(1.0) as i32
+    }
+}
+
+pub fn apply_overload_dampening(amount: f64, passives: &[RelicPassive]) -> f64 {
+    let damp: i32 = passives
+        .iter()
+        .filter_map(|p| match p {
+            RelicPassive::OverloadDampeningPct(pct) => Some(*pct as i32),
+            _ => None,
+        })
+        .sum();
+    let clamped = damp.clamp(0, 60) as f64 / 100.0;
+    (amount * (1.0 - clamped)).max(0.0)
 }
 
 impl<'a> BattleApi<'a> {
@@ -153,9 +267,13 @@ impl<'a> BattleApi<'a> {
     }
 
     pub async fn add_overload(&mut self, target_index: FighterIndex, amount: f64) {
+        let dampened = apply_overload_dampening(
+            amount,
+            &self.battle().get_fighter(target_index).relic_passives,
+        );
         let fighter = self.battle_mut().get_fighter_mut(target_index);
         let base_overload = fighter.overload;
-        fighter.overload += amount;
+        fighter.overload += dampened;
 
         let fighter = fighter.clone();
         if base_overload <= 5.0 && fighter.overload >= 5.0 {
@@ -236,10 +354,36 @@ impl<'a> BattleApi<'a> {
     ) -> EffectiveDamage {
         let culprit = self.battle().get_fighter(damage.culprit).clone();
         let culprit_index = culprit.index;
+        let is_offensive_hit = culprit_index != target_index;
 
         let modifiers_dmg = culprit.modifiers.overall_dmg_multiplier();
         if modifiers_dmg != 1.0 {
             damage.amount = ((damage.amount as f32) * modifiers_dmg) as i32;
+        }
+
+        let mut is_crit = false;
+        if is_offensive_hit {
+            let target_health = self.battle().get_fighter(target_index).health();
+            let target_low_hp = target_health.max > 0
+                && (target_health.value as f64 / target_health.max as f64) <= 0.40;
+            let crit_pct = culprit.gear_stats.crit_chance_pct.clamp(0, MAX_CRIT_CHANCE_PCT);
+            if damage.amount > 0 && crit_pct > 0 {
+                is_crit = self.battle_mut().rng.gen_bool(crit_pct as f64 / 100.0);
+            }
+            damage.amount = apply_attacker_gear_bonuses(
+                damage.amount,
+                damage.kind,
+                &culprit.gear_stats,
+                target_low_hp,
+                &culprit.relic_passives,
+                is_crit,
+            );
+            if damage.accuracy < u8::MAX && culprit.gear_stats.accuracy_bonus > 0 {
+                damage.accuracy = damage
+                    .accuracy
+                    .saturating_add(culprit.gear_stats.accuracy_bonus.min(255) as u8)
+                    .min(u8::MAX - 1);
+            }
         }
 
         let immunity_applied_here = match damage.kind {
@@ -290,6 +434,15 @@ impl<'a> BattleApi<'a> {
         let modifiers_defense = target.modifiers.overall_defense_multiplier();
         if modifiers_defense != 1.0 {
             damage.amount = ((damage.amount as f32) * modifiers_defense) as i32;
+        }
+
+        if is_offensive_hit {
+            damage.amount = apply_defender_gear_mitigation(
+                damage.amount,
+                damage.kind,
+                &target.gear_stats,
+                &target.relic_passives,
+            );
         }
 
         if damage.accuracy < 255 && culprit.balance < 85 {
@@ -490,6 +643,51 @@ impl<'a> BattleApi<'a> {
             }
         }
 
+        if !missed && damage.amount > 0 && is_offensive_hit {
+            let lifesteal_pct: i32 = culprit
+                .relic_passives
+                .iter()
+                .filter_map(|p| match p {
+                    RelicPassive::LifestealPct(pct) => Some(*pct as i32),
+                    _ => None,
+                })
+                .sum();
+            if lifesteal_pct > 0 && !self.battle().get_fighter(culprit_index).is_defeated {
+                let heal_amt = ((damage.amount as f64) * (lifesteal_pct.min(100) as f64 / 100.0))
+                    .round()
+                    .max(1.0) as i32;
+                let culprit_name = culprit.name.clone();
+                self.battle_mut()
+                    .get_fighter_mut(culprit_index)
+                    .heal(culprit_index, heal_amt);
+                self.defer_message(format!(
+                    "🩸 **{culprit_name}** absorveu **{heal_amt}** de vida com sua Relíquia!"
+                ));
+            }
+
+            let bleed_pct: i32 = culprit
+                .relic_passives
+                .iter()
+                .filter_map(|p| match p {
+                    RelicPassive::BleedOnHitPct(pct) => Some(*pct as i32),
+                    _ => None,
+                })
+                .sum();
+            if bleed_pct > 0
+                && !self.battle().get_fighter(target_index).is_defeated
+                && self
+                    .battle_mut()
+                    .rng
+                    .gen_bool((bleed_pct.min(100) as f64) / 100.0)
+            {
+                self.apply_effect(
+                    target_index,
+                    Effect::new(EffectKind::Bleeding, 20, culprit_index),
+                )
+                .await;
+            }
+        }
+
         EffectiveDamage {
             damage_specifier: damage,
             amount: damage.amount,
@@ -497,6 +695,7 @@ impl<'a> BattleApi<'a> {
             defended,
             missed,
             dodged,
+            critical: is_crit && !missed && !dodged,
         }
     }
 
@@ -649,5 +848,51 @@ mod tests {
         assert_eq!(calculate_bad_accuracy_prob(100).value(), 5);
         assert_eq!(calculate_bad_accuracy_prob(250).value(), 0);
         assert_eq!(calculate_bad_accuracy_prob(80).value(), 25);
+    }
+
+    #[test]
+    fn test_gear_offensive_mitigation_and_relic_passives() {
+        let atk_stats = GearStats {
+            physical_attack: 20,
+            ether_attack: 30,
+            ..GearStats::ZERO
+        };
+        let boosted = apply_attacker_gear_bonuses(
+            40,
+            DamageKind::Physical,
+            &atk_stats,
+            true,
+            &[RelicPassive::ExecutionDamagePct(25)],
+            true,
+        );
+        // (40 + 20) * 1.25 = 75 -> crit * 1.5 = 113
+        assert_eq!(boosted, 113);
+
+        let def_stats = GearStats {
+            defense: 40,               // flat -18
+            damage_reduction_pct: 80,  // clamped to 50%
+            ..GearStats::ZERO
+        };
+        let mitigated_phys = apply_defender_gear_mitigation(100, DamageKind::Physical, &def_stats, &[]);
+        // (100 - 18) * 0.50 = 41
+        assert_eq!(mitigated_phys, 41);
+
+        let mitigated_elem = apply_defender_gear_mitigation(
+            100,
+            DamageKind::Fire,
+            &def_stats,
+            &[RelicPassive::ElementalWardPct(30)], // 50 + 30 -> clamped at 75%
+        );
+        // (100 - 18) = 82 * 0.25 = 20.5 -> 21
+        assert_eq!(mitigated_elem, 21);
+
+        // Minimum 1 damage preserved when input > 0
+        assert_eq!(
+            apply_defender_gear_mitigation(5, DamageKind::Physical, &def_stats, &[]),
+            1
+        );
+
+        let dampened = apply_overload_dampening(20.0, &[RelicPassive::OverloadDampeningPct(35)]);
+        assert!((dampened - 13.0).abs() < 1e-6);
     }
 }

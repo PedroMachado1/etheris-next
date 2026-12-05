@@ -1,4 +1,5 @@
-use etheris_data::items::get_item_by_weapon;
+use etheris_core::EquipmentSlot;
+use etheris_database::equipment_service::effective_character_loadout;
 use etheris_rpg::{list::get_boxed_skill_from_kind, Fighter, FighterData};
 
 use crate::prelude::*;
@@ -41,6 +42,23 @@ pub async fn profile(
         None => String::from("**Idle Ativo**: Nenhum"),
     };
 
+    let loadout = effective_character_loadout(&character);
+    let gear_totals = loadout.total_stats();
+    let combat_style = loadout.active_combat_style();
+    let weapon_line = if let Some(main_hand) = loadout.slot(EquipmentSlot::MainHand) {
+        format!("**Arma / Mão Principal**: {}", main_hand.display_label())
+    } else {
+        String::from("**Nenhuma arma equipada**")
+    };
+    let equipment_line = format!(
+        "**Equipamentos**: `{}/8` slots · DEF `+{}` · Redução `{}%` · {} **{}**",
+        loadout.equipped_count(),
+        gear_totals.defense,
+        gear_totals.damage_reduction_pct,
+        combat_style.emoji(),
+        combat_style.display_name()
+    );
+
     let embed = EmbedBuilder::new()
         .set_author(EmbedAuthor {
             name: format!("Personagem de {}", user.display_name()),
@@ -48,7 +66,7 @@ pub async fn profile(
         })
         .set_color(Color::BLURPLE)
         .set_description(format!(
-            "**Geração**: `#{}`\n{}\n{}\n**Habilidades**: {}\n**Nível de Poder**: `{} PL`\n{}",
+            "**Geração**: `#{}`\n{}\n{}\n{}\n**Habilidades**: {}\n**Nível de Poder**: `{} PL`\n{}",
             character.generation,
             character
                 .personalities
@@ -56,21 +74,15 @@ pub async fn profile(
                 .map(|p| format!("**{p}**"))
                 .collect::<Vec<_>>()
                 .join(", "),
-            if let Some(weapon) = character.weapon {
-                format!(
-                    "**Arma equipada**: {}",
-                    get_item_by_weapon(weapon).display_name
-                )
-            } else {
-                String::from("**Nenhuma arma equipada**")
-            },
+            weapon_line,
+            equipment_line,
             character
                 .skills
                 .iter()
                 .map(|s| format!("`{}`", get_boxed_skill_from_kind(s.clone()).data(&fighter).name))
                 .collect::<Vec<_>>()
                 .join(", "),
-            character.pl,
+            fighter.pl,
             idle_status_line
         ))
         .add_field_with_emoji(

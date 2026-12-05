@@ -31,6 +31,8 @@ mod tests {
             .state
             .unlocked_recipes
             .push("bread".to_string());
+        let relic = etheris_core::create_boss_relic("ethria", "ethria_vault_1".into()).unwrap();
+        etheris_core::store_relic(&mut model.state, relic).unwrap();
         let doc = bson::to_document(&model).unwrap();
         assert_eq!(doc.get_str("user_id").unwrap(), "user_42");
         let decoded: AccountModel = bson::from_document(doc).unwrap();

@@ -65,6 +65,8 @@ impl Skill for GarhyanRatSummon {
             potential: EnemyPotential::Low.to_f64(),
             immunities: BodyImmunities::new().with_little_resistance(ImmunityKind::Poison),
             weapon: None,
+            gear_stats: Default::default(),
+            relic_passives: vec![],
             resistance: Attribute::from(280),
             vitality: Attribute::from(75),
             ether: Attribute::from(25),

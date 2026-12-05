@@ -321,6 +321,7 @@ impl Battle {
                 0
             } else {
                 (fighter.ether.max as f32 * 0.05) as i32
+                    + fighter.gear_stats.ether_regen_bonus.max(0)
             };
 
             let ether_rec = (ether_rec as f32 * fighter.modifiers.overall_ether_regen_multiplier())
@@ -335,6 +336,20 @@ impl Battle {
             fighter.balance = fighter.balance.add(3).min(100);
             fighter.defense = fighter.defense.saturating_sub(1);
             fighter.ether.add(ether_rec);
+
+            if fighter.resistance.value > 0 {
+                let res_regen: i32 = fighter
+                    .relic_passives
+                    .iter()
+                    .filter_map(|p| match p {
+                        etheris_core::RelicPassive::TurnResistanceRegen(amt) => Some(*amt),
+                        _ => None,
+                    })
+                    .sum();
+                if res_regen > 0 {
+                    fighter.resistance.add(res_regen);
+                }
+            }
 
             if self.get_fighter(target).is_defeated
                 || (self.get_fighter(target).team == fighter_team && fighter_is_ai)

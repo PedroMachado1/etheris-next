@@ -5,10 +5,13 @@ use std::{
 
 use anyhow::bail;
 use etheris_common::{Color, Probability};
-use etheris_data::{items::get_item_by_weapon, ItemValues};
+use etheris_core::{create_boss_relic, EquippedGear, EquippedItem, EventLogKind};
+use etheris_data::{items::get_item_by_weapon, BossKind, ItemValues};
 use etheris_database::{
+    bson::oid::ObjectId,
     character_model::{DeathCause, DeathInfo},
     common::{DatabaseDateTime, InventoryItem},
+    equipment_service::boss_kind_to_key,
 };
 use etheris_discord::{
     twilight_model::{
@@ -41,6 +44,7 @@ pub struct BattleController {
     pub last_message: Option<Message>,
     pub last_interaction: Option<Interaction>,
     pub current_turn_history: TurnHistory,
+    pub newly_defeated_bosses: Vec<(Id<UserMarker>, BossKind)>,
 
     should_reinput: bool,
 }
@@ -53,6 +57,7 @@ impl BattleController {
             last_message: None,
             last_interaction: None,
             current_turn_history: TurnHistory::default(),
+            newly_defeated_bosses: Vec::new(),
             should_reinput: false,
         }
     }
@@ -248,7 +253,30 @@ impl BattleController {
             );
 
         if let Some(human_winner) = winners.iter().find_map(|w| w.user.clone()) {
-            if !rewards.is_empty() {
+            let mut dropped_relics = Vec::new();
+            if self.battle.settings.has_consequences {
+                for defeated_idx in self.battle.defeated_fighters.iter().copied() {
+                    let defeated = self.battle.get_fighter(defeated_idx);
+                    let Some(boss_kind) = defeated.boss else {
+                        continue;
+                    };
+                    let is_first_kill = self
+                        .newly_defeated_bosses
+                        .iter()
+                        .any(|(uid, bk)| *uid == human_winner.id && *bk == boss_kind);
+                    let should_drop = is_first_kill || self.battle.rng.gen_bool(0.25);
+                    if should_drop {
+                        let key = boss_kind_to_key(boss_kind);
+                        if let Some(relic) =
+                            create_boss_relic(key, ObjectId::new().to_hex())
+                        {
+                            dropped_relics.push((boss_kind, relic));
+                        }
+                    }
+                }
+            }
+
+            if !rewards.is_empty() || !dropped_relics.is_empty() {
                 if let Some(mut character) = self
                     .ctx
                     .db()
@@ -260,36 +288,74 @@ impl BattleController {
                     let xp = rewards.xp as u32;
                     let items = rewards.items;
 
-                    character.add_orbs(orbs);
-                    character.health_xp += (xp + 2) / 3;
-                    character.intelligence_xp += (xp + 2) / 3;
-                    character.knowledge_xp += (xp + 2) / 5;
-                    character.strength_xp += (xp + 2) / 3;
+                    if !rewards_is_zero(orbs, xp, &items) {
+                        character.add_orbs(orbs);
+                        character.health_xp += (xp + 2) / 3;
+                        character.intelligence_xp += (xp + 2) / 3;
+                        character.knowledge_xp += (xp + 2) / 5;
+                        character.strength_xp += (xp + 2) / 3;
 
-                    for item in items.iter() {
-                        character.add_item(item.item, item.amount as usize, None);
+                        for item in items.iter() {
+                            character.add_item(item.item, item.amount as usize, None);
+                        }
+                    }
+
+                    let mut relic_lines = Vec::new();
+                    if !dropped_relics.is_empty() {
+                        let mut account = self
+                            .ctx
+                            .db()
+                            .accounts()
+                            .get_or_create_by_user(&human_winner.id.to_string())
+                            .await?;
+
+                        for (boss_kind, relic) in dropped_relics.iter() {
+                            account.state.event_log.push(
+                                EventLogKind::Relic,
+                                format!(
+                                    "Relíquia '{}' ({}) obtida ao derrotar {}.",
+                                    relic.display_name,
+                                    relic.rarity,
+                                    boss_kind.name()
+                                ),
+                            );
+                            relic_lines.push(format!(
+                                "🌟 **{}** ({} · {})\n> Use `/equipar` ou `/reliquias guardar`!",
+                                relic.display_name,
+                                relic.rarity,
+                                relic.slot.display_name()
+                            ));
+                            character.relic_bag.push(relic.clone());
+                        }
+                        self.ctx.db().accounts().save(account).await?;
                     }
 
                     self.ctx.db().characters().save(character).await?;
+
+                    let mut reward_text = format!(
+                        "-> {}\n**Orbs**: {}\n**XP**: {}\n{}",
+                        human_winner.mention(),
+                        orbs,
+                        xp,
+                        items
+                            .iter()
+                            .map(|i| format!(
+                                "**{} {}x {}**",
+                                i.item.emoji, i.amount, i.item.display_name
+                            ))
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    );
+                    if !relic_lines.is_empty() {
+                        reward_text.push_str("\n\n**Relíquias Obtidas:**\n");
+                        reward_text.push_str(&relic_lines.join("\n"));
+                    }
 
                     embed = embed.add_field_with_emoji(
                         "💰",
                         EmbedField {
                             name: "Recompensas".into(),
-                            value: format!(
-                                "-> {}\n**Orbs**: {}\n**XP**: {}\n{}",
-                                human_winner.mention(),
-                                orbs,
-                                xp,
-                                items
-                                    .iter()
-                                    .map(|i| format!(
-                                        "**{} {}x {}**",
-                                        i.item.emoji, i.amount, i.item.display_name
-                                    ))
-                                    .collect::<Vec<_>>()
-                                    .join(", ")
-                            ),
+                            value: reward_text,
                             inline: true,
                         },
                     );
@@ -450,7 +516,14 @@ impl BattleController {
                 }
 
                 if let Some(boss) = fighter.boss {
-                    character.defeated_bosses.insert(boss);
+                    if character.defeated_bosses.insert(boss)
+                        && !self
+                            .newly_defeated_bosses
+                            .iter()
+                            .any(|(uid, bk)| *uid == user.id && *bk == boss)
+                    {
+                        self.newly_defeated_bosses.push((user.id, boss));
+                    }
                 }
             }
 
@@ -497,10 +570,25 @@ impl BattleController {
                 skills.push(skill.dynamic_skill.lock().await.save_kind());
             }
 
-            character.weapon = fighter.weapon.map(|w| w.kind);
-            character.stats.resistance = fighter.resistance.into();
-            character.stats.vitality = fighter.vitality.into();
-            character.stats.ether = fighter.ether.into();
+            let fighter_weapon_kind = fighter.weapon.map(|w| w.kind);
+            if fighter_weapon_kind != character.weapon {
+                character.weapon = fighter_weapon_kind;
+                character.equipment.main_hand = fighter_weapon_kind.map(|wk| {
+                    EquippedItem::Standard(EquippedGear::new_base(
+                        get_item_by_weapon(wk).identifier,
+                    ))
+                });
+            }
+
+            character.stats.resistance = unscale_attribute_to_base(
+                fighter.resistance,
+                character.stats.resistance.max,
+            )
+            .into();
+            character.stats.vitality =
+                unscale_attribute_to_base(fighter.vitality, character.stats.vitality.max).into();
+            character.stats.ether =
+                unscale_attribute_to_base(fighter.ether, character.stats.ether.max).into();
             character.battle_inventory = fighter
                 .inventory
                 .iter()
@@ -1023,6 +1111,10 @@ pub(crate) fn resolve_crystal_battle_effect(identifier: &str) -> Option<CrystalB
         "intelligence_crystal" => Some(CrystalBattleEffect::Intelligence),
         _ => None,
     }
+}
+
+fn rewards_is_zero(orbs: i64, xp: u32, items: &[crate::data::RewardItem]) -> bool {
+    orbs == 0 && xp == 0 && items.is_empty()
 }
 
 #[cfg(test)]

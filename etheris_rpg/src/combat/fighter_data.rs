@@ -1,6 +1,10 @@
 use etheris_common::{calculate_power_level, Attribute};
+use etheris_core::{GearStats, RelicPassive};
 use etheris_data::{items, personality::Personality, weapon::WeaponKind, BossKind, SkillKind};
-use etheris_database::character_model::{BattleAction, CharacterModel};
+use etheris_database::{
+    character_model::{BattleAction, CharacterModel},
+    equipment_service::effective_character_loadout,
+};
 use etheris_discord::twilight_model::user::User;
 
 use crate::{
@@ -30,12 +34,56 @@ pub struct FighterData {
     pub immunities: BodyImmunities,
 
     pub weapon: Option<WeaponKind>,
+    pub gear_stats: GearStats,
+    pub relic_passives: Vec<RelicPassive>,
 
     pub resistance: Attribute,
     pub vitality: Attribute,
     pub ether: Attribute,
 
     pub drop: Reward,
+}
+
+pub fn scale_attribute_with_bonus(base: Attribute, bonus: i32) -> Attribute {
+    if bonus <= 0 {
+        return base;
+    }
+    if base.max <= 0 {
+        return Attribute::new(base.value, base.max + bonus);
+    }
+    let new_max = (base.max + bonus).max(1);
+    let new_val = if base.value <= 0 {
+        0
+    } else if base.value >= base.max {
+        new_max
+    } else {
+        (((base.value as f64) / (base.max as f64)) * (new_max as f64)).round() as i32
+    };
+    Attribute::new(
+        if base.value > 0 {
+            new_val.clamp(1, new_max)
+        } else {
+            0
+        },
+        new_max,
+    )
+}
+
+pub fn unscale_attribute_to_base(combat: Attribute, base_max: i32) -> Attribute {
+    if base_max <= 0 {
+        return Attribute::new(combat.value.max(0), base_max);
+    }
+    if combat.value <= 0 {
+        return Attribute::new(0, base_max);
+    }
+    if combat.max <= base_max {
+        return Attribute::new(combat.value.clamp(0, base_max), base_max);
+    }
+    if combat.value >= combat.max {
+        return Attribute::new(base_max, base_max);
+    }
+    let scaled = (((combat.value as f64) / (combat.max as f64)) * (base_max as f64)).round() as i32;
+    Attribute::new(scaled.clamp(1, base_max), base_max)
 }
 
 impl FighterData {
@@ -45,6 +93,10 @@ impl FighterData {
         user: User,
         drop: Reward,
     ) -> Self {
+        let loadout = effective_character_loadout(character);
+        let gear_stats = loadout.total_stats();
+        let relic_passives = loadout.active_relic_passives();
+
         Self {
             team,
             name: character.name.to_owned(),
@@ -70,11 +122,19 @@ impl FighterData {
             intelligence_level: character.stats.intelligence_level,
             potential: character.potential,
 
-            resistance: character.stats.resistance.into(),
-            vitality: character.stats.vitality.into(),
-            ether: character.stats.ether.into(),
+            resistance: scale_attribute_with_bonus(
+                character.stats.resistance.into(),
+                gear_stats.resistance_bonus,
+            ),
+            vitality: scale_attribute_with_bonus(
+                character.stats.vitality.into(),
+                gear_stats.vitality_bonus,
+            ),
+            ether: scale_attribute_with_bonus(character.stats.ether.into(), gear_stats.ether_bonus),
 
             weapon: character.weapon,
+            gear_stats,
+            relic_passives,
             immunities: BodyImmunities::new(),
 
             drop,
@@ -99,6 +159,8 @@ impl FighterData {
             resistance: Attribute::from(enemy.resistance),
             vitality: Attribute::from(enemy.vitality),
             weapon: enemy.weapon,
+            gear_stats: GearStats::default(),
+            relic_passives: Vec::new(),
             skills: enemy.skills.to_vec(),
             immunities: enemy.immunities,
         }
@@ -115,7 +177,7 @@ impl FighterData {
             weight / 5.0
         };
 
-        calculate_power_level(
+        let base_pl = calculate_power_level(
             self.vitality,
             self.resistance,
             self.ether,
@@ -123,6 +185,37 @@ impl FighterData {
             self.intelligence_level,
             self.potential,
             weighted_skills,
-        )
+        );
+        let gear_pl = (self.gear_stats.combat_power_score().max(0) as f64 * 0.25).round() as i64;
+        base_pl + gear_pl
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_scale_and_unscale_attribute_preserve_max_and_ratios() {
+        let full = Attribute::new(100, 100);
+        let scaled = scale_attribute_with_bonus(full, 50);
+        assert_eq!(scaled, Attribute::new(150, 150));
+        assert_eq!(unscale_attribute_to_base(scaled, 100), full);
+
+        // Injured character does not heal for free on unscale
+        let injured_combat = Attribute::new(120, 150);
+        let unscaled = unscale_attribute_to_base(injured_combat, 100);
+        assert_eq!(unscaled, Attribute::new(80, 100));
+
+        // Zero value remains zero in both directions
+        let zero = Attribute::new(0, 100);
+        let scaled_zero = scale_attribute_with_bonus(zero, 50);
+        assert_eq!(scaled_zero, Attribute::new(0, 150));
+        assert_eq!(unscale_attribute_to_base(scaled_zero, 100), zero);
+
+        // Zero bonus is identity
+        let mid = Attribute::new(42, 100);
+        assert_eq!(scale_attribute_with_bonus(mid, 0), mid);
+        assert_eq!(unscale_attribute_to_base(mid, 100), mid);
     }
 }

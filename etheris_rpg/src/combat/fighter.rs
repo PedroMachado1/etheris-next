@@ -7,6 +7,7 @@ use std::{
 
 use bitflags::bitflags;
 use etheris_common::{calculate_power_level, Attribute, Probability};
+use etheris_core::{GearStats, RelicPassive};
 use etheris_data::{
     items::{self, Item},
     personality::Personality,
@@ -347,6 +348,8 @@ pub struct Fighter {
     pub intelligence_level: u32,
 
     pub weapon: Option<FighterWeapon>,
+    pub gear_stats: GearStats,
+    pub relic_passives: Vec<RelicPassive>,
 
     pub overload: f64,
     pub resistance: Attribute,
@@ -419,6 +422,8 @@ impl Fighter {
             intelligence_level: data.intelligence_level,
 
             weapon: data.weapon.map(From::from),
+            gear_stats: data.gear_stats,
+            relic_passives: data.relic_passives,
 
             overload: 0.0,
             resistance: data.resistance,
@@ -534,7 +539,7 @@ impl Fighter {
             weight / 5.0
         };
 
-        self.pl = calculate_power_level(
+        let base_pl = calculate_power_level(
             self.vitality,
             self.resistance,
             self.ether,
@@ -543,6 +548,8 @@ impl Fighter {
             self.power,
             weighted_skills,
         );
+        let gear_pl = (self.gear_stats.combat_power_score().max(0) as f64 * 0.25).round() as i64;
+        self.pl = base_pl + gear_pl;
     }
 
     pub fn regenerate_all(&mut self) {

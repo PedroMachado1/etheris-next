@@ -303,6 +303,12 @@ pub struct CharacterModel {
     pub professions: etheris_core::CharacterProfessions,
     #[serde(default)]
     pub active_idle: Option<etheris_core::ActiveIdleSession>,
+    #[serde(default)]
+    pub equipment: etheris_core::EquipmentLoadout,
+    #[serde(default)]
+    pub upgraded_gear: Vec<etheris_core::EquippedGear>,
+    #[serde(default)]
+    pub relic_bag: Vec<etheris_core::RelicInstance>,
 }
 
 const fn _default_generation() -> u32 {
@@ -382,6 +388,9 @@ impl CharacterModel {
 
             professions: etheris_core::CharacterProfessions::default(),
             active_idle: None,
+            equipment: etheris_core::EquipmentLoadout::default(),
+            upgraded_gear: vec![],
+            relic_bag: vec![],
         }
     }
 
@@ -807,5 +816,44 @@ mod tests {
                 .as_ref()
                 .map(|s| (&s.action_id, s.region))
         );
+    }
+
+    #[test]
+    fn test_character_model_bson_roundtrip_with_equipment_upgraded_and_relics() {
+        let mut character = CharacterModel::new(
+            Id::new(2),
+            "Ferreiro".into(),
+            vec![],
+            vec![],
+            Default::default(),
+        );
+
+        let mut sword = etheris_core::EquippedGear::new_base("bronze_sword");
+        sword.refine_level = 3;
+        sword.enchantment = Some(etheris_core::EnchantmentKind::Fierce);
+        character.equipment.equip(
+            etheris_core::EquipmentSlot::MainHand,
+            etheris_core::EquippedItem::Standard(sword),
+        );
+
+        let relic_equipped = etheris_core::create_boss_relic("ethria", "rel_eq_1".into()).unwrap();
+        character.equipment.equip(
+            relic_equipped.slot,
+            etheris_core::EquippedItem::Relic(relic_equipped),
+        );
+
+        let mut stored_helm = etheris_core::EquippedGear::new_base("steel_helmet");
+        stored_helm.refine_level = 2;
+        stored_helm.enchantment = Some(etheris_core::EnchantmentKind::Fortified);
+        character.upgraded_gear.push(stored_helm);
+
+        let bag_relic = etheris_core::create_boss_relic("garhyan", "rel_bag_1".into()).unwrap();
+        character.relic_bag.push(bag_relic);
+
+        let doc = bson::to_document(&character).unwrap();
+        let decoded: CharacterModel = bson::from_document(doc).unwrap();
+        assert_eq!(decoded.equipment, character.equipment);
+        assert_eq!(decoded.upgraded_gear, character.upgraded_gear);
+        assert_eq!(decoded.relic_bag, character.relic_bag);
     }
 }

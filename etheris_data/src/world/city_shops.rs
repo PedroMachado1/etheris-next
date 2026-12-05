@@ -36,6 +36,13 @@ pub static METROLIS: Lazy<Vec<ShopItem>> = Lazy::new(|| {
         ShopItem::new_item(50, items::tool::AXE, 1.4),
         ShopItem::new_item(30, items::tool::PICKAXE, 1.1),
         ShopItem::new_item(5, items::tool::HAMMER, 1.5),
+        // Starter Equipment
+        ShopItem::new_sellable_item(10, items::equipment::COPPER_HELMET, 1.2, 0.7),
+        ShopItem::new_sellable_item(10, items::equipment::COPPER_CHESTPLATE, 1.2, 0.7),
+        ShopItem::new_sellable_item(10, items::equipment::COPPER_BUCKLER, 1.2, 0.7),
+        ShopItem::new_sellable_item(8, items::equipment::COPPER_RING, 1.2, 0.7),
+        ShopItem::new_sellable_item(8, items::equipment::BONE_AMULET, 1.2, 0.7),
+        ShopItem::new_sellable_item(6, items::equipment::OAK_STAFF, 1.2, 0.7),
         // Cosmetics
         ShopItem::new_item(135, items::cosmetic::GLASSES, 0.8),
         // Lore
@@ -81,6 +88,15 @@ pub static SWORD_TOWN: Lazy<Vec<ShopItem>> = Lazy::new(|| {
         ShopItem::new_item(30, items::tool::HAMMER, 1.3),
         // Weapon Tools
         ShopItem::new_item(500, items::tool::KATANA, 0.9),
+        // Starter Equipment
+        ShopItem::new_sellable_item(8, items::equipment::BRONZE_SWORD, 1.1, 0.8),
+        ShopItem::new_sellable_item(8, items::equipment::OAK_SHORTBOW, 1.1, 0.8),
+        ShopItem::new_sellable_item(10, items::equipment::COPPER_HELMET, 1.1, 0.8),
+        ShopItem::new_sellable_item(10, items::equipment::COPPER_GREAVES, 1.1, 0.8),
+        ShopItem::new_sellable_item(10, items::equipment::COPPER_BOOTS, 1.1, 0.8),
+        ShopItem::new_sellable_item(10, items::equipment::COPPER_BUCKLER, 1.1, 0.8),
+        ShopItem::new_sellable_item(6, items::equipment::LEATHER_HOOD, 1.2, 0.8),
+        ShopItem::new_sellable_item(6, items::equipment::LEATHER_BOOTS, 1.2, 0.8),
         // Cosmetics
         ShopItem::new_item(100, items::cosmetic::GLASSES, 1.2),
         // Lore

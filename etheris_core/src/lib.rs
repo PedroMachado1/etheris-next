@@ -1,4 +1,5 @@
 pub mod account;
+pub mod equipment;
 pub mod event_log;
 pub mod idle;
 pub mod lineage;
@@ -7,6 +8,7 @@ pub mod professions;
 pub mod world;
 
 pub use account::*;
+pub use equipment::*;
 pub use event_log::*;
 pub use idle::*;
 pub use lineage::*;

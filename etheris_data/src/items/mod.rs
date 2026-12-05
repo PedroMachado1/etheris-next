@@ -2,6 +2,7 @@ mod item;
 
 pub mod consumable;
 pub mod cosmetic;
+pub mod equipment;
 pub mod lore;
 pub mod material;
 pub mod ore;
@@ -21,6 +22,7 @@ pub static ALL_ITEMS: Lazy<Vec<Item>> = Lazy::new(|| {
     all_items.extend_from_slice(material::ALL_ITEMS);
     all_items.extend_from_slice(ore::ALL_ITEMS);
     all_items.extend_from_slice(cosmetic::ALL_ITEMS);
+    all_items.extend_from_slice(equipment::ALL_ITEMS);
     all_items.extend_from_slice(lore::ALL_ITEMS);
     all_items.extend_from_slice(tool::ALL_ITEMS);
     all_items.extend_from_slice(special::ALL_ITEMS);
@@ -145,6 +147,65 @@ mod tests {
             assert!(
                 item.stackable,
                 "Phase 1 item '{}' must be stackable",
+                item.identifier
+            );
+        }
+    }
+
+    #[test]
+    fn test_phase_2_equipment_items_exist_and_are_stackable() {
+        let required_ids = [
+            "bronze_sword",
+            "steel_greatsword",
+            "ethereal_blade",
+            "oak_shortbow",
+            "willow_longbow",
+            "ethereal_bow",
+            "oak_staff",
+            "frost_wand",
+            "ethereal_staff",
+            "copper_buckler",
+            "iron_kite_shield",
+            "ethereal_aegis",
+            "hunter_quiver",
+            "astral_focus",
+            "copper_helmet",
+            "copper_chestplate",
+            "copper_greaves",
+            "copper_boots",
+            "leather_hood",
+            "leather_jerkin",
+            "leather_trousers",
+            "leather_boots",
+            "steel_helmet",
+            "steel_chestplate",
+            "steel_greaves",
+            "steel_boots",
+            "ethereal_circlet",
+            "ethereal_robe",
+            "ethereal_leggings",
+            "ethereal_boots",
+            "copper_ring",
+            "silver_ring",
+            "gold_signet",
+            "ethereal_band",
+            "bone_amulet",
+            "sunleaf_talisman",
+            "frost_pendant",
+            "astral_amulet",
+        ];
+
+        assert_eq!(required_ids.len(), 38);
+        for id in required_ids {
+            let item = get_item(id).unwrap_or_else(|| panic!("Missing Phase 2 equipment: {id}"));
+            assert!(
+                item.stackable,
+                "Phase 2 equipment '{}' must be stackable",
+                item.identifier
+            );
+            assert!(
+                item.tags.contains(&ItemTag::Equipment),
+                "Phase 2 equipment '{}' must have ItemTag::Equipment",
                 item.identifier
             );
         }

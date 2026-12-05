@@ -4,6 +4,7 @@ pub mod character_commands;
 pub mod character_model;
 pub mod common;
 pub mod cooldown;
+pub mod equipment_service;
 pub mod idle_service;
 
 use std::sync::Arc;

@@ -119,6 +119,8 @@ impl Skill for TenkuKikan {
             intelligence_level: soul.intelligence,
 
             weapon: None,
+            gear_stats: Default::default(),
+            relic_passives: vec![],
             skills: soul.skills,
             immunities: BodyImmunities::new()
         });

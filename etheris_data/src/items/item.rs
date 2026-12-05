@@ -73,6 +73,7 @@ pub enum ItemTag {
     Special,
     Crystal,
     Specific,
+    Equipment,
 }
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]

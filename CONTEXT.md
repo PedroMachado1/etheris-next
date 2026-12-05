@@ -16,16 +16,16 @@ A revitalização **Etheris 2.0** combina combate tático em turnos e permadeath
 
 | Crate | Papel | Fronteira / Regra |
 |---|---|---|
-| `etheris_core` | Regras puras do Etheris 2.0: Conta/Linhagem, Herança, Baú de Relíquias, Event Log, Mundo/Biomas (`world`), 9 Profissões & Curva XP 1..99 (`professions`), Maestria/Pool 10/25/50/95%/Astrologia (`mastery`), Motor Determinístico Idle Offline (`idle`) e, nas fases seguintes, Equipamentos, Combate 2.0, Dungeons, Slayer, Quests e Bestiário | **100% puro**: nunca depende de `twilight-*`, `etheris_discord`, `etheris_framework` ou `etheris_data` |
+| `etheris_core` | Regras puras do Etheris 2.0: Conta/Linhagem, Herança, Baú de Relíquias, Event Log, Mundo/Biomas (`world`), 9 Profissões & Curva XP 1..99 (`professions`), Maestria/Pool 10/25/50/95%/Astrologia (`mastery`), Motor Determinístico Idle Offline (`idle`), Equipamentos 8 Slots/Forja/Refino/Encantamentos/Relíquias de Boss (`equipment`) e, nas fases seguintes, Combate 2.0, Dungeons, Slayer, Quests e Bestiário | **100% puro**: nunca depende de `twilight-*`, `etheris_discord`, `etheris_framework` ou `etheris_data` |
 | `etheris_common` | Primitivas compartilhadas (`config`, `Color`, `Attribute`, `Probability`, `Pagination`, `Cache`, `calculate_power_level`, `clear_string`) | Sem regras de interface |
-| `etheris_data` | Dados estáticos do mundo: 100 itens (incluindo materiais, minérios, ervas, couros, comidas e poções), receitas, 8 armas, 15 regiões (grid 3×5), 2 lojas (`Metrolis`, `SwordTown`), 43 `SkillKind`, 7 personalidades, 6 bosses, 33 PNGs de aparência embutidos | Sem I/O |
-| `etheris_database` | Persistência MongoDB (`AccountModel`, `CharacterModel`, `CooldownModel`), serviço transacional de Idle (`idle_service`), caches LRU e repositórios | Depende do core/data, sem `twilight_gateway` |
+| `etheris_data` | Dados estáticos do mundo: 140 itens (incluindo 38 equipamentos empilháveis, materiais, minérios, ervas, couros, comidas e poções), receitas, 8 armas legadas, 15 regiões (grid 3×5), 2 lojas (`Metrolis`, `SwordTown`), 43 `SkillKind`, 7 personalidades, 6 bosses, 33 PNGs de aparência embutidos | Sem I/O |
+| `etheris_database` | Persistência MongoDB (`AccountModel`, `CharacterModel`, `CooldownModel`), serviços transacionais de Idle (`idle_service`) e Equipamentos/Forja/Refino/Relíquias (`equipment_service`), caches LRU e repositórios | Depende do core/data, sem `twilight_gateway` |
 | `etheris_util` | Composição de retrato pixel-art 512×512 (`rayon` + `cached`), aparência aleatória e fórmulas de cura/éter | Sem estado global |
-| `etheris_rpg` | Engine tática atual: `Battle`, `BattleController`, `Fighter`, 3 `Brain`s de IA, 43 skills, eventos de exploração, 54+ inimigos, finishers e loja | Engine de batalha/eventos em turnos |
+| `etheris_rpg` | Engine tática atual: `Battle`, `BattleController`, `Fighter`, 3 `Brain`s de IA, 43 skills, bônus/mitigação de equipamentos e passivos de Relíquias, eventos de exploração, 54+ inimigos, finishers e loja | Engine de batalha/eventos em turnos |
 | `etheris_discord` | Builders de embed/botões, parser de `Emoji` e traits sobre Twilight | Adaptador Discord |
 | `etheris_framework` | Trait `Command`, `CommandContext`, `OptionHandler`, `Response`, `EtherisClient`, `Watcher` (`twilight-standby`), confirmações e paginação | Deve constar em `[workspace] members` |
 | `etheris_macros` | Proc-macros `#[command]` e `#[derive(List)]` | Geração de boilerplate de slash commands |
-| `etheris_commands` | Definição e registro de todos os slash commands do Discord (`COMMANDS`) | Adaptador Discord; chama serviços de `etheris_core`/`etheris_database`/`etheris_rpg` |
+| `etheris_commands` | Definição e registro de todos os slash commands do Discord (`COMMANDS`, incluindo `/idle`, `/profissoes`, `/maestria`, `/log`, `/equipamentos`, `/forjar`, `/refinar`, `/equipar`, `/desequipar`, `/reliquias`) | Adaptador Discord; chama serviços de `etheris_core`/`etheris_database`/`etheris_rpg` |
 | `main` | Binário: `.env`, conexão MongoDB, shard gateway, loop de recarga (15s), registro e despacho de comandos | Ponto de entrada |
 
 ---
