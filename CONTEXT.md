@@ -16,10 +16,10 @@ A revitalização **Etheris 2.0** combina combate tático em turnos e permadeath
 
 | Crate | Papel | Fronteira / Regra |
 |---|---|---|
-| `etheris_core` *(novo na Fase 0)* | Regras puras do Etheris 2.0: Conta/Linhagem, Herança, Baú de Relíquias, Event Log e, nas fases seguintes, Idle, 9 Profissões, Maestria, Equipamentos, Combate 2.0, Dungeons, Slayer, Quests e Bestiário | **100% puro**: nunca depende de `twilight-*`, `etheris_discord` ou `etheris_framework` |
+| `etheris_core` | Regras puras do Etheris 2.0: Conta/Linhagem, Herança, Baú de Relíquias, Event Log, Mundo/Biomas (`world`), 9 Profissões & Curva XP 1..99 (`professions`), Maestria/Pool 10/25/50/95%/Astrologia (`mastery`), Motor Determinístico Idle Offline (`idle`) e, nas fases seguintes, Equipamentos, Combate 2.0, Dungeons, Slayer, Quests e Bestiário | **100% puro**: nunca depende de `twilight-*`, `etheris_discord`, `etheris_framework` ou `etheris_data` |
 | `etheris_common` | Primitivas compartilhadas (`config`, `Color`, `Attribute`, `Probability`, `Pagination`, `Cache`, `calculate_power_level`, `clear_string`) | Sem regras de interface |
-| `etheris_data` | Dados estáticos do mundo: 73+ itens, receitas, 8 armas, 15 regiões (grid 3×5), 2 lojas (`Metrolis`, `SwordTown`), 43 `SkillKind`, 7 personalidades, 6 bosses, 33 PNGs de aparência embutidos | Sem I/O |
-| `etheris_database` | Persistência MongoDB (`AccountModel`, `CharacterModel`, `CooldownModel`), caches LRU e repositórios | Depende do core/data, sem `twilight_gateway` |
+| `etheris_data` | Dados estáticos do mundo: 100 itens (incluindo materiais, minérios, ervas, couros, comidas e poções), receitas, 8 armas, 15 regiões (grid 3×5), 2 lojas (`Metrolis`, `SwordTown`), 43 `SkillKind`, 7 personalidades, 6 bosses, 33 PNGs de aparência embutidos | Sem I/O |
+| `etheris_database` | Persistência MongoDB (`AccountModel`, `CharacterModel`, `CooldownModel`), serviço transacional de Idle (`idle_service`), caches LRU e repositórios | Depende do core/data, sem `twilight_gateway` |
 | `etheris_util` | Composição de retrato pixel-art 512×512 (`rayon` + `cached`), aparência aleatória e fórmulas de cura/éter | Sem estado global |
 | `etheris_rpg` | Engine tática atual: `Battle`, `BattleController`, `Fighter`, 3 `Brain`s de IA, 43 skills, eventos de exploração, 54+ inimigos, finishers e loja | Engine de batalha/eventos em turnos |
 | `etheris_discord` | Builders de embed/botões, parser de `Emoji` e traits sobre Twilight | Adaptador Discord |

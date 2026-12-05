@@ -26,6 +26,21 @@ pub async fn profile(
     let attachment =
         image.map(|image| DiscordAttachment::from_bytes("image.png".to_owned(), image, 1));
 
+    let idle_status_line = match &character.active_idle {
+        Some(session) => {
+            let action_name = etheris_core::get_action(&session.action_id)
+                .map(|a| a.display_name)
+                .unwrap_or(&session.action_id);
+            format!(
+                "**Idle Ativo**: {} {} — `{}`",
+                session.profession.emoji(),
+                session.profession.display_name(),
+                action_name
+            )
+        }
+        None => String::from("**Idle Ativo**: Nenhum"),
+    };
+
     let embed = EmbedBuilder::new()
         .set_author(EmbedAuthor {
             name: format!("Personagem de {}", user.display_name()),
@@ -33,7 +48,7 @@ pub async fn profile(
         })
         .set_color(Color::BLURPLE)
         .set_description(format!(
-            "**Geração**: `#{}`\n{}\n{}\n**Habilidades**: {}\n**Nível de Poder**: `{} PL`",
+            "**Geração**: `#{}`\n{}\n{}\n**Habilidades**: {}\n**Nível de Poder**: `{} PL`\n{}",
             character.generation,
             character
                 .personalities
@@ -55,7 +70,8 @@ pub async fn profile(
                 .map(|s| format!("`{}`", get_boxed_skill_from_kind(s.clone()).data(&fighter).name))
                 .collect::<Vec<_>>()
                 .join(", "),
-            character.pl
+            character.pl,
+            idle_status_line
         ))
         .add_field_with_emoji(
             Emoji::from_unicode("📄"),

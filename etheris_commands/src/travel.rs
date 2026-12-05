@@ -166,14 +166,82 @@ pub async fn travel(mut ctx: CommandContext) -> anyhow::Result<()> {
     character.action_points -= 5;
     character.remove_orbs(price);
 
+    let mut travel_idle_note = String::new();
+    if character.active_idle.is_some() {
+        let mut account = ctx
+            .db()
+            .accounts()
+            .get_or_create_by_user(&author.id.to_string())
+            .await?;
+        let new_core_region = etheris_database::idle_service::world_region_to_core(*region);
+        let report = etheris_database::idle_service::settle_character_idle(
+            &mut character,
+            &mut account.state,
+            chrono::Utc::now(),
+            etheris_core::IdleSettleMode::RegionChanged {
+                new_region: new_core_region,
+            },
+        )?;
+        ctx.db().accounts().save(account).await?;
+
+        match &report.stop_reason {
+            Some(etheris_core::IdleStopReason::BiomeIncompatible { .. }) => {
+                travel_idle_note = format!(
+                    "\n⏳ **Idle encerrado por bioma incompatível** (`{}`): **{} ciclo(s)** resgatados (+{} XP · registrado em `/log`).",
+                    report.action_name,
+                    report.cycles_completed,
+                    report.xp_gained
+                );
+            }
+            Some(etheris_core::IdleStopReason::OutOfResources { missing_item_id }) => {
+                let item_name = items::get_item(missing_item_id)
+                    .map(|i| i.display_name)
+                    .unwrap_or(missing_item_id);
+                travel_idle_note = format!(
+                    "\n⏳ **Idle pausado por falta de {item_name}** (`{}`): **{} ciclo(s)** resgatados (+{} XP).",
+                    report.action_name,
+                    report.cycles_completed,
+                    report.xp_gained
+                );
+            }
+            Some(_) | None => {
+                let city_note = if new_core_region.is_city()
+                    && report.profession.category() == etheris_core::ProfessionCategory::Production
+                {
+                    " (bônus de cidade ativo a partir de agora!)"
+                } else {
+                    ""
+                };
+                if report.cycles_completed > 0 {
+                    travel_idle_note = format!(
+                        "\n⏳ **Idle ({})** auto-resgatado antes da viagem (**{} ciclo(s)**, +{} XP) e continua ativo em **{}**{city_note}.",
+                        report.action_name,
+                        report.cycles_completed,
+                        report.xp_gained,
+                        region
+                    );
+                } else {
+                    travel_idle_note = format!(
+                        "\n⏳ **Idle ({})** continua ativo em **{}**{city_note}.",
+                        report.action_name,
+                        region
+                    );
+                }
+            }
+        }
+    }
+
     character.visited_regions.insert(*region);
     character.travel_to(*region);
 
     ctx.db().characters().save(character).await?;
 
     ctx.send(
-        Response::new_user_reply(&author, format!("você viajou até **{}**!", region))
-            .add_emoji_prefix(format!("{} {}", region.kind().emoji_str(), emojis::SUCCESS)),
+        Response::new_user_reply(
+            &author,
+            format!("você viajou até **{}**!{travel_idle_note}", region),
+        )
+        .add_emoji_prefix(format!("{} {}", region.kind().emoji_str(), emojis::SUCCESS)),
     )
     .await?;
 

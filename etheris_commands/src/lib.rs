@@ -30,13 +30,17 @@ mod craft;
 mod daily;
 mod deallocate;
 mod equip;
+mod event_log;
 mod explore;
 mod hunt;
+mod idle;
 mod infos;
 mod inventory;
 mod learn;
 mod lineage;
+mod mastery;
 mod meditate;
+mod professions;
 mod profile;
 mod read;
 mod register;
@@ -73,6 +77,9 @@ pub static COMMANDS: Lazy<CommandMap> = Lazy::new(|| {
     register_command!(map, profile::ProfileCommand);
     register_command!(map, lineage::LineageCommand);
     register_command!(map, relics::RelicsCommand);
+    register_command!(map, professions::ProfessionsCommand);
+    register_command!(map, mastery::MasteryCommand);
+    register_command!(map, event_log::Event_logCommand);
     register_command!(map, skills::SkillsCommand);
     register_command!(map, infos::WalletCommand);
     register_command!(map, train::TrainCommand);
@@ -100,6 +107,7 @@ pub static COMMANDS: Lazy<CommandMap> = Lazy::new(|| {
     register_command!(map, sell::SellCommand);
     register_command!(map, meditate::MeditateCommand);
 
+    idle::register_commands(&mut map);
     send::register_commands(&mut map);
     skill::register_commands(&mut map);
     rank::register_commands(&mut map);

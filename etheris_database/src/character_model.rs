@@ -1,5 +1,5 @@
 use std::{
-    collections::HashSet,
+    collections::{BTreeMap, HashSet},
     fmt::Display,
     hash::Hash,
     mem::discriminant,
@@ -298,6 +298,11 @@ pub struct CharacterModel {
     pub stats: CharacterStats,
     #[serde(default = "_default_appearance")]
     pub appearance: CharacterAppearance,
+
+    #[serde(default)]
+    pub professions: etheris_core::CharacterProfessions,
+    #[serde(default)]
+    pub active_idle: Option<etheris_core::ActiveIdleSession>,
 }
 
 const fn _default_generation() -> u32 {
@@ -374,7 +379,18 @@ impl CharacterModel {
 
             stats: _default_stats(),
             appearance,
+
+            professions: etheris_core::CharacterProfessions::default(),
+            active_idle: None,
         }
+    }
+
+    pub fn inventory_stock_map(&self) -> BTreeMap<String, usize> {
+        let mut stock = BTreeMap::new();
+        for item in self.inventory.iter() {
+            *stock.entry(item.identifier.clone()).or_insert(0) += item.quantity;
+        }
+        stock
     }
 
     pub fn age(&self) -> i32 {
@@ -758,5 +774,38 @@ mod tests {
         character.add_recipe("bread".into());
         let recipes = character.inventory[0].values.recipes();
         assert_eq!(recipes.len(), 1);
+    }
+
+    #[test]
+    fn test_character_model_bson_roundtrip_with_professions_and_active_idle() {
+        let mut character = CharacterModel::new(
+            Id::new(1),
+            "Artesão".into(),
+            vec![],
+            vec![],
+            Default::default(),
+        );
+        character
+            .professions
+            .add_xp(etheris_core::ProfessionKind::Mining, 500);
+        let now = chrono::Utc::now();
+        character.active_idle = Some(etheris_core::ActiveIdleSession {
+            profession: etheris_core::ProfessionKind::Mining,
+            action_id: "mine_copper".into(),
+            region: etheris_core::RegionId::Greenagis,
+            started_at: now,
+            last_settled_at: now,
+        });
+
+        let doc = bson::to_document(&character).unwrap();
+        let decoded: CharacterModel = bson::from_document(doc).unwrap();
+        assert_eq!(decoded.professions, character.professions);
+        assert_eq!(
+            decoded.active_idle.as_ref().map(|s| (&s.action_id, s.region)),
+            character
+                .active_idle
+                .as_ref()
+                .map(|s| (&s.action_id, s.region))
+        );
     }
 }

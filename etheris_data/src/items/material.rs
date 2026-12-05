@@ -20,6 +20,23 @@ pub const ALL_ITEMS: &[Item] = &[
     COPPER_BAR,
     SILVER_BAR,
     GOLD_BAR,
+    OAK_LOG,
+    SWAMP_WILLOW_LOG,
+    ETHER_WOOD_LOG,
+    HARDWOOD_PLANK,
+    SUNLEAF_HERB,
+    MARSH_MOSS,
+    FROST_LOTUS,
+    ETHER_BLOSSOM,
+    RAW_HIDE,
+    THICK_PELT,
+    TREATED_LEATHER,
+    ETHER_SINEW,
+    BRONZE_BAR,
+    STEEL_BAR,
+    ETHEREAL_INGOT,
+    STARDUST,
+    ETHER_DUST,
 ];
 
 pub const STONE: Item = Item {
@@ -209,6 +226,244 @@ pub const GOLD_BAR: Item = Item {
     purchase_properties: PurchaseProperties {
         base_price: 800,
         base_sell_price: 125,
+        ..PurchaseProperties::default()
+    },
+    ..Item::default()
+};
+
+pub const OAK_LOG: Item = Item {
+    identifier: "oak_log",
+    display_name: "Tronco de Carvalho",
+    emoji: Emoji::from_unicode("🪵"),
+    tags: MATERIAL_TAGS,
+    purchase_properties: PurchaseProperties {
+        base_price: 70,
+        base_sell_price: 22,
+        is_sellable: true,
+        ..PurchaseProperties::default()
+    },
+    ..Item::default()
+};
+
+pub const SWAMP_WILLOW_LOG: Item = Item {
+    identifier: "swamp_willow_log",
+    display_name: "Tronco de Salgueiro",
+    emoji: Emoji::from_unicode("🌿"),
+    tags: MATERIAL_TAGS,
+    purchase_properties: PurchaseProperties {
+        base_price: 130,
+        base_sell_price: 42,
+        is_sellable: true,
+        ..PurchaseProperties::default()
+    },
+    ..Item::default()
+};
+
+pub const ETHER_WOOD_LOG: Item = Item {
+    identifier: "ether_wood_log",
+    display_name: "Madeira Etérea",
+    emoji: Emoji::from_unicode("✨"),
+    tags: MATERIAL_TAGS,
+    purchase_properties: PurchaseProperties {
+        base_price: 320,
+        base_sell_price: 95,
+        is_sellable: true,
+        ..PurchaseProperties::default()
+    },
+    ..Item::default()
+};
+
+pub const HARDWOOD_PLANK: Item = Item {
+    identifier: "hardwood_plank",
+    display_name: "Tábua Reforçada",
+    emoji: Emoji::from_unicode("🪵"),
+    tags: MATERIAL_TAGS,
+    purchase_properties: PurchaseProperties {
+        base_price: 140,
+        base_sell_price: 48,
+        is_sellable: true,
+        ..PurchaseProperties::default()
+    },
+    ..Item::default()
+};
+
+pub const SUNLEAF_HERB: Item = Item {
+    identifier: "sunleaf_herb",
+    display_name: "Folha Solar",
+    emoji: Emoji::from_unicode("🌻"),
+    tags: MATERIAL_TAGS,
+    purchase_properties: PurchaseProperties {
+        base_price: 35,
+        base_sell_price: 12,
+        is_sellable: true,
+        ..PurchaseProperties::default()
+    },
+    ..Item::default()
+};
+
+pub const MARSH_MOSS: Item = Item {
+    identifier: "marsh_moss",
+    display_name: "Musgo do Pântano",
+    emoji: Emoji::from_unicode("🌱"),
+    tags: MATERIAL_TAGS,
+    purchase_properties: PurchaseProperties {
+        base_price: 65,
+        base_sell_price: 24,
+        is_sellable: true,
+        ..PurchaseProperties::default()
+    },
+    ..Item::default()
+};
+
+pub const FROST_LOTUS: Item = Item {
+    identifier: "frost_lotus",
+    display_name: "Lótus Glacial",
+    emoji: Emoji::from_unicode("❄️"),
+    tags: MATERIAL_TAGS,
+    purchase_properties: PurchaseProperties {
+        base_price: 160,
+        base_sell_price: 55,
+        is_sellable: true,
+        ..PurchaseProperties::default()
+    },
+    ..Item::default()
+};
+
+pub const ETHER_BLOSSOM: Item = Item {
+    identifier: "ether_blossom",
+    display_name: "Flor de Éter",
+    emoji: Emoji::from_unicode("🌸"),
+    tags: MATERIAL_TAGS,
+    purchase_properties: PurchaseProperties {
+        base_price: 340,
+        base_sell_price: 110,
+        is_sellable: true,
+        ..PurchaseProperties::default()
+    },
+    ..Item::default()
+};
+
+pub const RAW_HIDE: Item = Item {
+    identifier: "raw_hide",
+    display_name: "Couro Bruto",
+    emoji: Emoji::from_unicode("🧶"),
+    tags: MATERIAL_TAGS,
+    purchase_properties: PurchaseProperties {
+        base_price: 45,
+        base_sell_price: 16,
+        is_sellable: true,
+        ..PurchaseProperties::default()
+    },
+    ..Item::default()
+};
+
+pub const THICK_PELT: Item = Item {
+    identifier: "thick_pelt",
+    display_name: "Pele Espessa",
+    emoji: Emoji::from_unicode("🦊"),
+    tags: MATERIAL_TAGS,
+    purchase_properties: PurchaseProperties {
+        base_price: 190,
+        base_sell_price: 65,
+        is_sellable: true,
+        ..PurchaseProperties::default()
+    },
+    ..Item::default()
+};
+
+pub const TREATED_LEATHER: Item = Item {
+    identifier: "treated_leather",
+    display_name: "Couro Tratado",
+    emoji: Emoji::from_unicode("🛡️"),
+    tags: MATERIAL_TAGS,
+    purchase_properties: PurchaseProperties {
+        base_price: 130,
+        base_sell_price: 45,
+        is_sellable: true,
+        ..PurchaseProperties::default()
+    },
+    ..Item::default()
+};
+
+pub const ETHER_SINEW: Item = Item {
+    identifier: "ether_sinew",
+    display_name: "Tendão Etéreo",
+    emoji: Emoji::from_unicode("🧬"),
+    tags: MATERIAL_TAGS,
+    purchase_properties: PurchaseProperties {
+        base_price: 420,
+        base_sell_price: 140,
+        is_sellable: true,
+        ..PurchaseProperties::default()
+    },
+    ..Item::default()
+};
+
+pub const BRONZE_BAR: Item = Item {
+    identifier: "bronze_bar",
+    display_name: "Barra de Bronze",
+    emoji: Emoji::from_unicode("🟧"),
+    tags: MATERIAL_TAGS,
+    purchase_properties: PurchaseProperties {
+        base_price: 105,
+        base_sell_price: 28,
+        is_sellable: true,
+        ..PurchaseProperties::default()
+    },
+    ..Item::default()
+};
+
+pub const STEEL_BAR: Item = Item {
+    identifier: "steel_bar",
+    display_name: "Barra de Aço",
+    emoji: Emoji::from_unicode("⬜"),
+    tags: MATERIAL_TAGS,
+    purchase_properties: PurchaseProperties {
+        base_price: 260,
+        base_sell_price: 80,
+        is_sellable: true,
+        ..PurchaseProperties::default()
+    },
+    ..Item::default()
+};
+
+pub const ETHEREAL_INGOT: Item = Item {
+    identifier: "ethereal_ingot",
+    display_name: "Lingote Etéreo",
+    emoji: Emoji::from_unicode("💎"),
+    tags: MATERIAL_TAGS,
+    purchase_properties: PurchaseProperties {
+        base_price: 1800,
+        base_sell_price: 480,
+        is_sellable: true,
+        ..PurchaseProperties::default()
+    },
+    ..Item::default()
+};
+
+pub const STARDUST: Item = Item {
+    identifier: "stardust",
+    display_name: "Poeira Estelar",
+    emoji: Emoji::from_unicode("🌠"),
+    tags: MATERIAL_TAGS,
+    purchase_properties: PurchaseProperties {
+        base_price: 90,
+        base_sell_price: 30,
+        is_sellable: true,
+        ..PurchaseProperties::default()
+    },
+    ..Item::default()
+};
+
+pub const ETHER_DUST: Item = Item {
+    identifier: "ether_dust",
+    display_name: "Pó Etéreo",
+    emoji: Emoji::from_unicode("🔮"),
+    tags: MATERIAL_TAGS,
+    purchase_properties: PurchaseProperties {
+        base_price: 240,
+        base_sell_price: 75,
+        is_sellable: true,
         ..PurchaseProperties::default()
     },
     ..Item::default()

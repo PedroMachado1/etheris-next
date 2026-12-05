@@ -1,10 +1,18 @@
 pub mod account;
 pub mod event_log;
+pub mod idle;
 pub mod lineage;
+pub mod mastery;
+pub mod professions;
+pub mod world;
 
 pub use account::*;
 pub use event_log::*;
+pub use idle::*;
 pub use lineage::*;
+pub use mastery::*;
+pub use professions::*;
+pub use world::*;
 
 #[cfg(test)]
 mod tests {

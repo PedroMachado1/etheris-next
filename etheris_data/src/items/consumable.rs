@@ -32,6 +32,16 @@ pub const ALL_ITEMS: &[Item] = &[
     TROPICAL_FISH,
     GREEN_FISH,
     POPCORN,
+    FROST_SALMON,
+    ETHER_EEL,
+    GRILLED_FISH,
+    ROAST_STEAK,
+    SEAFOOD_STEW,
+    HUNTER_RATION,
+    ETHER_FEAST,
+    HEALING_POTION,
+    ETHER_ELIXIR,
+    VITAL_TONIC,
 ];
 
 pub const SALT: Item = Item {
@@ -533,6 +543,186 @@ pub const POPCORN: Item = Item {
     purchase_properties: PurchaseProperties {
         base_price: 20,
         base_sell_price: 10,
+        ..PurchaseProperties::default()
+    },
+    ..Item::default()
+};
+
+pub const FROST_SALMON: Item = Item {
+    identifier: "frost_salmon",
+    display_name: "Salmão Glacial",
+    emoji: Emoji::from_unicode("🐟"),
+    tags: CONSUMABLE_TAGS,
+    consumption_properties: Some(ConsumptionProperties {
+        health_regenation: 95,
+        ether_regeneration: 25,
+        ..ConsumptionProperties::default()
+    }),
+    purchase_properties: PurchaseProperties {
+        base_price: 140,
+        base_sell_price: 48,
+        ..PurchaseProperties::default()
+    },
+    ..Item::default()
+};
+
+pub const ETHER_EEL: Item = Item {
+    identifier: "ether_eel",
+    display_name: "Enguia Etérea",
+    emoji: Emoji::from_unicode("⚡"),
+    tags: CONSUMABLE_TAGS,
+    consumption_properties: Some(ConsumptionProperties {
+        health_regenation: 115,
+        ether_regeneration: 45,
+        ..ConsumptionProperties::default()
+    }),
+    purchase_properties: PurchaseProperties {
+        base_price: 260,
+        base_sell_price: 85,
+        ..PurchaseProperties::default()
+    },
+    ..Item::default()
+};
+
+pub const GRILLED_FISH: Item = Item {
+    identifier: "grilled_fish",
+    display_name: "Peixe Grelhado",
+    emoji: Emoji::from_unicode("🐠"),
+    tags: CONSUMABLE_TAGS,
+    consumption_properties: Some(ConsumptionProperties {
+        health_regenation: 75,
+        ether_regeneration: 20,
+        ..ConsumptionProperties::default()
+    }),
+    purchase_properties: PurchaseProperties {
+        base_price: 55,
+        base_sell_price: 22,
+        ..PurchaseProperties::default()
+    },
+    ..Item::default()
+};
+
+pub const ROAST_STEAK: Item = Item {
+    identifier: "roast_steak",
+    display_name: "Bife Assado",
+    emoji: Emoji::from_unicode("🥩"),
+    tags: CONSUMABLE_TAGS,
+    consumption_properties: Some(ConsumptionProperties {
+        health_regenation: 135,
+        ether_regeneration: 10,
+        ..ConsumptionProperties::default()
+    }),
+    purchase_properties: PurchaseProperties {
+        base_price: 140,
+        base_sell_price: 55,
+        ..PurchaseProperties::default()
+    },
+    ..Item::default()
+};
+
+pub const SEAFOOD_STEW: Item = Item {
+    identifier: "seafood_stew",
+    display_name: "Ensopado do Mar",
+    emoji: Emoji::from_unicode("🍲"),
+    tags: CONSUMABLE_TAGS,
+    consumption_properties: Some(ConsumptionProperties {
+        health_regenation: 170,
+        ether_regeneration: 40,
+        ..ConsumptionProperties::default()
+    }),
+    purchase_properties: PurchaseProperties {
+        base_price: 210,
+        base_sell_price: 78,
+        ..PurchaseProperties::default()
+    },
+    ..Item::default()
+};
+
+pub const HUNTER_RATION: Item = Item {
+    identifier: "hunter_ration",
+    display_name: "Ração do Caçador",
+    emoji: Emoji::from_unicode("🍱"),
+    tags: CONSUMABLE_TAGS,
+    consumption_properties: Some(ConsumptionProperties {
+        health_regenation: 220,
+        ether_regeneration: 35,
+        ..ConsumptionProperties::default()
+    }),
+    purchase_properties: PurchaseProperties {
+        base_price: 380,
+        base_sell_price: 135,
+        ..PurchaseProperties::default()
+    },
+    ..Item::default()
+};
+
+pub const ETHER_FEAST: Item = Item {
+    identifier: "ether_feast",
+    display_name: "Banquete Etéreo",
+    emoji: Emoji::from_unicode("🍽️"),
+    tags: CONSUMABLE_TAGS,
+    consumption_properties: Some(ConsumptionProperties {
+        health_regenation: 300,
+        ether_regeneration: 90,
+        ..ConsumptionProperties::default()
+    }),
+    purchase_properties: PurchaseProperties {
+        base_price: 620,
+        base_sell_price: 220,
+        ..PurchaseProperties::default()
+    },
+    ..Item::default()
+};
+
+pub const HEALING_POTION: Item = Item {
+    identifier: "healing_potion",
+    display_name: "Poção de Resistência",
+    emoji: Emoji::from_unicode("🧪"),
+    tags: CONSUMABLE_TAGS,
+    consumption_properties: Some(ConsumptionProperties {
+        health_regenation: 140,
+        ether_regeneration: 0,
+        ..ConsumptionProperties::default()
+    }),
+    purchase_properties: PurchaseProperties {
+        base_price: 160,
+        base_sell_price: 55,
+        ..PurchaseProperties::default()
+    },
+    ..Item::default()
+};
+
+pub const ETHER_ELIXIR: Item = Item {
+    identifier: "ether_elixir",
+    display_name: "Elixir de Éter",
+    emoji: Emoji::from_unicode("🔷"),
+    tags: CONSUMABLE_TAGS,
+    consumption_properties: Some(ConsumptionProperties {
+        health_regenation: 0,
+        ether_regeneration: 75,
+        ..ConsumptionProperties::default()
+    }),
+    purchase_properties: PurchaseProperties {
+        base_price: 280,
+        base_sell_price: 95,
+        ..PurchaseProperties::default()
+    },
+    ..Item::default()
+};
+
+pub const VITAL_TONIC: Item = Item {
+    identifier: "vital_tonic",
+    display_name: "Tônico Vital",
+    emoji: Emoji::from_unicode("⚗️"),
+    tags: CONSUMABLE_TAGS,
+    consumption_properties: Some(ConsumptionProperties {
+        health_regenation: 240,
+        ether_regeneration: 55,
+        ..ConsumptionProperties::default()
+    }),
+    purchase_properties: PurchaseProperties {
+        base_price: 580,
+        base_sell_price: 195,
         ..PurchaseProperties::default()
     },
     ..Item::default()

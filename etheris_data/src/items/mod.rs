@@ -84,4 +84,69 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn test_all_items_have_unique_identifiers_and_display_names() {
+        use std::collections::HashSet;
+
+        let mut identifiers = HashSet::new();
+        let mut display_names = HashSet::new();
+
+        for item in ALL_ITEMS.iter() {
+            assert!(
+                identifiers.insert(item.identifier),
+                "Duplicate item identifier: {}",
+                item.identifier
+            );
+            let normalized_name = clear_string(item.display_name);
+            assert!(
+                display_names.insert(normalized_name.clone()),
+                "Duplicate normalized display_name '{}' for item '{}'",
+                normalized_name,
+                item.identifier
+            );
+        }
+    }
+
+    #[test]
+    fn test_phase_1_profession_items_exist() {
+        let required_ids = [
+            "oak_log",
+            "swamp_willow_log",
+            "ether_wood_log",
+            "hardwood_plank",
+            "sunleaf_herb",
+            "marsh_moss",
+            "frost_lotus",
+            "ether_blossom",
+            "raw_hide",
+            "thick_pelt",
+            "treated_leather",
+            "ether_sinew",
+            "bronze_bar",
+            "steel_bar",
+            "ethereal_ingot",
+            "stardust",
+            "ether_dust",
+            "frost_salmon",
+            "ether_eel",
+            "grilled_fish",
+            "roast_steak",
+            "seafood_stew",
+            "hunter_ration",
+            "ether_feast",
+            "healing_potion",
+            "ether_elixir",
+            "vital_tonic",
+        ];
+
+        for id in required_ids {
+            let item = get_item(id).unwrap_or_else(|| panic!("Missing Phase 1 item: {id}"));
+            assert!(
+                item.stackable,
+                "Phase 1 item '{}' must be stackable",
+                item.identifier
+            );
+        }
+    }
 }
