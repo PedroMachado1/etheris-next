@@ -35,6 +35,12 @@ pub static ALL_EVENTS: Lazy<Vec<EventBuilder>> = Lazy::new(|| {
         bosses::agorath::agorath_rematch,
         bosses::orsinium::orsinium_first_encounter,
         bosses::orsinium::orsinium_rematch,
+        bosses::ethria::ethria_first_encounter,
+        bosses::ethria::ethria_rematch,
+        bosses::diabolius::diabolius_first_encounter,
+        bosses::diabolius::diabolius_rematch,
+        bosses::vastorrant::vastorrant_first_encounter,
+        bosses::vastorrant::vastorrant_rematch,
         // General
         basic::general::basic_general_rock_mining,
         basic::general::basic_general_big_rock_mining,
@@ -181,4 +187,76 @@ fn count_events() {
     for (region, count) in region_counter_sorted {
         println!("{region} has {count} events");
     }
+}
+
+#[test]
+fn test_all_6_bosses_reachable_quest_enemies_exist_and_boss_balance() {
+    use etheris_core::{QuestObjective, ALL_QUESTS};
+    use etheris_data::items;
+    use etheris_discord::twilight_model::id::Id;
+    use etheris_util::generate_random_character_appearance;
+
+    use crate::data::enemies::{bosses, get_enemy_by_id};
+
+    let state = EventBuildState::new(CharacterModel::new(
+        Id::new(12345678),
+        "Dummy".to_string(),
+        vec![],
+        vec![],
+        generate_random_character_appearance(),
+    ));
+    let event_ids: Vec<&'static str> = ALL_EVENTS
+        .iter()
+        .map(|builder| builder(state.clone()).identifier)
+        .collect();
+
+    for expected in [
+        "garhyan_shredder_first_invitation",
+        "agorath_first_encounter",
+        "orsinium_first_encounter",
+        "ethria_first_encounter",
+        "diabolius_first_encounter",
+        "vastorrant_first_encounter",
+    ] {
+        assert!(
+            event_ids.contains(&expected),
+            "Missing boss encounter '{}' in ALL_EVENTS",
+            expected
+        );
+    }
+
+    for quest in ALL_QUESTS {
+        if let Some(boss_key) = quest.boss_encounter_key {
+            let boss = get_enemy_by_id(boss_key).expect("quest boss_encounter_key exists in ALL_ENEMIES");
+            assert!(boss.boss.is_some());
+        }
+        for stage in quest.stages {
+            match stage.objective {
+                QuestObjective::DefeatEnemy { enemy_id, .. } => {
+                    assert!(
+                        get_enemy_by_id(enemy_id).is_some(),
+                        "Missing quest enemy '{}' in ALL_ENEMIES",
+                        enemy_id
+                    );
+                }
+                QuestObjective::DefeatBoss { boss_key, .. } => {
+                    assert!(
+                        get_enemy_by_id(boss_key).is_some(),
+                        "Missing quest boss '{}' in ALL_ENEMIES",
+                        boss_key
+                    );
+                }
+                _ => {}
+            }
+        }
+    }
+
+    assert!(bosses::ethria().resistance >= 1000);
+    assert!(bosses::macrolord_vastorrant().drop.xp.0 >= 500);
+    assert!(bosses::microlord_diabolius().drop.orbs.0 > bosses::garhyan().drop.orbs.1);
+    assert!(bosses::ethria()
+        .drop
+        .items
+        .iter()
+        .any(|d| d.item.identifier == items::tool::ETHRIA_KATANA.identifier));
 }

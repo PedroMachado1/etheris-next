@@ -173,6 +173,7 @@ impl CharacterCommands {
         account_id: Option<ObjectId>,
         generation: u32,
         inherited_recipes: Vec<String>,
+        starting_orbs: i64,
         name: String,
         personalities: Vec<Personality>,
         skills: Vec<SkillKind>,
@@ -181,6 +182,9 @@ impl CharacterCommands {
         let mut character = CharacterModel::new(user_id, name, personalities, vec![], appearance);
         character.account_id = account_id;
         character.generation = generation;
+        if starting_orbs > 0 {
+            character.add_orbs(starting_orbs);
+        }
         for skill in skills {
             character.aknowledge_skill(skill);
         }

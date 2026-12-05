@@ -10,7 +10,15 @@ use etheris_data::{
     items::{get_item, Item, ItemTag},
     ItemValue,
 };
-use etheris_database::character_model::CharacterModel;
+use etheris_core::{QuestCompletionReport, QuestProgressUpdate};
+use etheris_database::{
+    character_model::CharacterModel,
+    common::DatabaseDateTime,
+    quest_service::{
+        complete_character_quest_directly, ensure_legacy_tags_migrated, fail_character_quest,
+        on_character_quest_event_flag, remove_character_quest_flag, start_character_quest,
+    },
+};
 use etheris_discord::{
     twilight_model::{channel::message::component::ButtonStyle, user::User},
     *,
@@ -97,7 +105,8 @@ impl EventController {
         Ok(())
     }
 
-    pub fn pick_event(&self, character: CharacterModel) -> Option<Event> {
+    pub fn pick_event(&self, mut character: CharacterModel) -> Option<Event> {
+        ensure_legacy_tags_migrated(&mut character, DatabaseDateTime::now().0);
         let mut rng = StdRng::from_entropy();
         let mut events = vec![];
         for event in ALL_EVENTS.iter() {
@@ -135,15 +144,6 @@ impl EventController {
             })
             .collect();
 
-        println!(
-            "\n======================================\n{}\n",
-            events
-                .iter()
-                .map(|(e, w)| format!("- {w} | {}", e.identifier))
-                .collect::<Vec<_>>()
-                .join("\n")
-        );
-
         if events.is_empty() {
             return None;
         }
@@ -169,6 +169,13 @@ impl EventController {
             Condition::HasEther(ether) => character.stats.ether.value >= *ether,
             Condition::HasKarma(karma) => character.karma >= *karma,
             Condition::DefeatedBoss(boss_kind) => character.defeated_bosses.contains(boss_kind),
+            Condition::QuestActive(quest_id) => character.quests.is_active(quest_id),
+            Condition::QuestCompleted(quest_id) => character.quests.is_completed(quest_id),
+            Condition::QuestFailed(quest_id) => character.quests.is_failed(quest_id),
+            Condition::QuestStage(quest_id, stage_idx) => {
+                character.quests.stage_index(quest_id) == Some(*stage_idx)
+            }
+            Condition::QuestFlag(quest_id, flag) => character.quests.has_flag(quest_id, flag),
             Condition::SimilarPowerTo(enemy) => pl_range.contains(&(enemy.power_level() as f64)),
             Condition::StrongerThan(enemy) => character.pl > enemy.power_level(),
             Condition::WeakerThan(enemy) => character.pl < enemy.power_level(),
@@ -178,7 +185,7 @@ impl EventController {
     }
 
     async fn execute_single_event(&mut self, event: Event) -> anyhow::Result<()> {
-        let Some(character) = self
+        let Some(mut character) = self
             .ctx
             .db()
             .characters()
@@ -187,6 +194,8 @@ impl EventController {
         else {
             return Ok(());
         };
+
+        ensure_legacy_tags_migrated(&mut character, DatabaseDateTime::now().0);
 
         let message = match event.message {
             EventMessage::Single(message) => message.to_string(),
@@ -220,7 +229,7 @@ impl EventController {
             return Ok(());
         }
 
-        let Some(character) = self
+        let Some(mut character) = self
             .ctx
             .db()
             .characters()
@@ -229,6 +238,8 @@ impl EventController {
         else {
             return Ok(());
         };
+
+        ensure_legacy_tags_migrated(&mut character, DatabaseDateTime::now().0);
 
         let mut buttons = vec![];
         for action in event.actions.iter() {
@@ -375,6 +386,8 @@ impl EventController {
         else {
             return Ok(());
         };
+
+        ensure_legacy_tags_migrated(&mut character, DatabaseDateTime::now().0);
 
         if consequence.kind == ConsequenceKind::FindARegionEnemy {
             consequence.kind =
@@ -902,6 +915,91 @@ impl EventController {
                 character.remove_tag(&tag);
                 self.ctx.db().characters().save(character).await?;
             }
+            ConsequenceKind::StartQuest(quest_id) => {
+                let mut account = self
+                    .ctx
+                    .db()
+                    .accounts()
+                    .get_or_create_by_user(&self.user.id.to_string())
+                    .await?;
+                if let Ok(update) = start_character_quest(
+                    &mut character,
+                    &mut account.state,
+                    quest_id,
+                    DatabaseDateTime::now().0,
+                    true,
+                ) {
+                    self.ctx.db().accounts().save(account).await?;
+                    self.ctx.db().characters().save(character).await?;
+                    let msg = if let Some(ref rep) = update.completed {
+                        self.format_quest_completion_message(rep)
+                    } else {
+                        format!(
+                            "📜 **Quest Iniciada:** {} **{}**! Acompanhe com `/quests`.",
+                            update.quest_emoji, update.quest_title
+                        )
+                    };
+                    self.ctx
+                        .send(Response::new_user_reply(&self.user, msg))
+                        .await?;
+                }
+            }
+            ConsequenceKind::SetQuestFlag(quest_id, flag) => {
+                let mut account = self
+                    .ctx
+                    .db()
+                    .accounts()
+                    .get_or_create_by_user(&self.user.id.to_string())
+                    .await?;
+                let updates = on_character_quest_event_flag(
+                    &mut character,
+                    &mut account.state,
+                    quest_id,
+                    flag,
+                    DatabaseDateTime::now().0,
+                );
+                self.ctx.db().accounts().save(account).await?;
+                self.ctx.db().characters().save(character).await?;
+                for update in updates {
+                    self.send_quest_progress_notice(&update).await?;
+                }
+            }
+            ConsequenceKind::RemoveQuestFlag(quest_id, flag) => {
+                remove_character_quest_flag(&mut character, quest_id, flag);
+                self.ctx.db().characters().save(character).await?;
+            }
+            ConsequenceKind::CompleteQuest(quest_id) => {
+                let mut account = self
+                    .ctx
+                    .db()
+                    .accounts()
+                    .get_or_create_by_user(&self.user.id.to_string())
+                    .await?;
+                if let Some(rep) = complete_character_quest_directly(
+                    &mut character,
+                    &mut account.state,
+                    quest_id,
+                    DatabaseDateTime::now().0,
+                ) {
+                    self.ctx.db().accounts().save(account).await?;
+                    self.ctx.db().characters().save(character).await?;
+                    let msg = self.format_quest_completion_message(&rep);
+                    self.ctx
+                        .send(Response::new_user_reply(&self.user, msg))
+                        .await?;
+                }
+            }
+            ConsequenceKind::FailQuest(quest_id, reason_note) => {
+                let mut account = self
+                    .ctx
+                    .db()
+                    .accounts()
+                    .get_or_create_by_user(&self.user.id.to_string())
+                    .await?;
+                fail_character_quest(&mut character, &mut account.state, quest_id, &reason_note);
+                self.ctx.db().accounts().save(account).await?;
+                self.ctx.db().characters().save(character).await?;
+            }
             ConsequenceKind::AddKarma(amount) => {
                 character.add_karma(amount);
                 self.ctx.db().characters().save(character).await?;
@@ -912,6 +1010,60 @@ impl EventController {
             }
         }
 
+        Ok(())
+    }
+
+    fn format_quest_completion_message(&self, rep: &QuestCompletionReport) -> String {
+        let lp_note = if rep.lineage_points_awarded > 0 {
+            format!(" · +{} pts linhagem", rep.lineage_points_awarded)
+        } else {
+            String::new()
+        };
+        let items_note = if rep.items_awarded.is_empty() {
+            String::new()
+        } else {
+            let formatted = rep
+                .items_awarded
+                .iter()
+                .filter_map(|(id, qty)| {
+                    get_item(id).map(|it| format!("{} {}x {}", it.emoji, qty, it.display_name))
+                })
+                .collect::<Vec<_>>()
+                .join(", ");
+            if formatted.is_empty() {
+                String::new()
+            } else {
+                format!("\n🎁 **Itens:** {formatted}")
+            }
+        };
+        format!(
+            "🎉 **Quest Concluída:** {} **{}**! (+{} ◎ · +{} XP{lp_note}){items_note}",
+            rep.quest_emoji, rep.quest_title, rep.orbs_awarded, rep.xp_awarded
+        )
+    }
+
+    async fn send_quest_progress_notice(
+        &mut self,
+        update: &QuestProgressUpdate,
+    ) -> anyhow::Result<()> {
+        if let Some(ref rep) = update.completed {
+            let msg = self.format_quest_completion_message(rep);
+            self.ctx
+                .send(Response::new_user_reply(&self.user, msg))
+                .await?;
+        } else if update.stage_advanced {
+            self.ctx
+                .send(Response::new_user_reply(
+                    &self.user,
+                    format!(
+                        "📜 **Quest Atualizada:** {} **{}** avançou para a etapa `{}`! (`/quests`)",
+                        update.quest_emoji,
+                        update.quest_title,
+                        update.new_stage_index + 1
+                    ),
+                ))
+                .await?;
+        }
         Ok(())
     }
 

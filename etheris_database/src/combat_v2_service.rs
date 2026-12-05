@@ -5,9 +5,9 @@ use etheris_core::{
     get_dungeon, preview_autofarm_session, purchase_slayer_shop_item, record_bestiary_victory,
     record_slayer_kill, reroll_slayer_contract, settle_autofarm_session, AccountState,
     ActiveDungeonRun, ActiveSlayerContract, AutoFarmError, AutoFarmSettleMode,
-    AutoFarmSettlementReport, BlessingError, CombatStyle, DungeonError, EtherBlessingKind,
-    EventLogKind, PlayerCombatSnapshot, RelicInstance, SlayerCompletionReport, SlayerError,
-    SlayerShopItem, SlayerTier,
+    AutoFarmSettlementReport, AutoFarmTargetKind, BlessingError, CombatStyle, DungeonError,
+    EtherBlessingKind, EventLogKind, PlayerCombatSnapshot, RelicInstance, SlayerCompletionReport,
+    SlayerError, SlayerShopItem, SlayerTier,
 };
 use etheris_data::items;
 use rand::{rngs::StdRng, Rng, SeedableRng};
@@ -447,6 +447,38 @@ pub fn settle_character_autofarm(
                 {
                     slayer_report = Some(rep);
                     break;
+                }
+            }
+        }
+    }
+
+    if report.kills_completed > 0 && !report.died_in_risky_mode {
+        match snapshot.target.target_kind {
+            AutoFarmTargetKind::Dungeon => {
+                if let Some(dungeon_id) = snapshot.target.target_key.strip_prefix("dungeon:") {
+                    crate::quest_service::on_character_dungeon_cleared(
+                        character,
+                        account,
+                        dungeon_id,
+                        now,
+                    );
+                }
+            }
+            AutoFarmTargetKind::Enemy => {
+                crate::quest_service::on_character_enemy_defeated_many(
+                    character,
+                    account,
+                    &snapshot.target.target_key,
+                    report.kills_completed.min(u32::MAX as u64) as u32,
+                    now,
+                );
+                if let Some(boss_key) = &snapshot.target.relic_boss_key {
+                    crate::quest_service::on_character_boss_defeated(
+                        character,
+                        account,
+                        boss_key,
+                        now,
+                    );
                 }
             }
         }

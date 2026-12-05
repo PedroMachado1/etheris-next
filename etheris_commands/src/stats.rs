@@ -1,4 +1,5 @@
-use etheris_core::CombatStyle;
+use etheris_core::{compute_bestiary_overview, CombatStyle, ALL_DUNGEONS};
+use etheris_rpg::data::enemies::ALL_ENEMIES;
 
 use crate::prelude::*;
 
@@ -19,15 +20,17 @@ pub async fn stats(
         .get_or_create_by_user(&user.id.to_string())
         .await?;
 
-    let autofarm_unlocked_count = account
-        .state
-        .bestiary
-        .values()
-        .filter(|e| e.auto_farm_unlocked)
-        .count();
+    let enemy_ids: Vec<&'static str> = ALL_ENEMIES.iter().map(|e| e.identifier).collect();
+    let boss_ids: Vec<&'static str> = ALL_ENEMIES
+        .iter()
+        .filter(|e| e.boss.is_some())
+        .map(|e| e.identifier)
+        .collect();
+    let dungeon_ids: Vec<&'static str> = ALL_DUNGEONS.iter().map(|d| d.id).collect();
+    let overview = compute_bestiary_overview(&account.state, &enemy_ids, &boss_ids, &dungeon_ids);
 
     let combat_v2_summary = format!(
-        "⚔️ **Corpo-a-Corpo:** `Nv {}` (`{} XP`)\n🏹 **Distância:** `Nv {}` (`{} XP`)\n🔮 **Éter:** `Nv {}` (`{} XP`)\n🎯 **Slayer:** `Nv {}` · `{} 🪙` · `{}` contratos (seq. `{}`)\n🔓 **Bestiário Auto-Farm:** `{}` alvo(s) desbloqueado(s)",
+        "⚔️ **Corpo-a-Corpo:** `Nv {}` (`{} XP`)\n🏹 **Distância:** `Nv {}` (`{} XP`)\n🔮 **Éter:** `Nv {}` (`{} XP`)\n🎯 **Slayer:** `Nv {}` · `{} 🪙` · `{}` contratos (seq. `{}`)\n📖 **Bestiário:** `{}/{}` inimigos (`{}%`) · 🔓 Auto-Farm: `{}`\n🌍 **Quests de Mundo:** `{}` · 📜 **Lore:** `{}`",
         character.combat_styles.level(CombatStyle::Melee),
         character.combat_styles.xp(CombatStyle::Melee).to_readable_string(),
         character.combat_styles.level(CombatStyle::Ranged),
@@ -38,7 +41,12 @@ pub async fn stats(
         character.slayer.coins.to_readable_string(),
         character.slayer.completed_contracts,
         character.slayer.streak,
-        autofarm_unlocked_count
+        overview.discovered_enemies,
+        overview.total_enemies,
+        overview.completion_pct,
+        overview.autofarm_unlocked_count,
+        account.state.world_quests_completed.len(),
+        account.state.discovered_lore.len(),
     );
 
     let image = character.create_image_bufer();

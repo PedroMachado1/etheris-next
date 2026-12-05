@@ -2,6 +2,8 @@ use etheris_data::BossKind;
 
 use super::super::prelude::*;
 
+const QUEST_ID: &str = "duelist_trial";
+
 make_event!(agorath_first_encounter, Event {
     identifier: "agorath_first_encounter",
     emoji: Emoji::from_unicode("🤜"),
@@ -9,7 +11,7 @@ make_event!(agorath_first_encounter, Event {
         base_probability: Probability::new(40),
         weighted_regions: vec![(WorldRegion::Sunreach, 1)],
         conditions: vec![
-            Condition::Not(Box::new(Condition::HasTag("fighting_agorath"))),
+            Condition::Not(Box::new(Condition::QuestFlag(QUEST_ID, "fighting_agorath"))),
             Condition::Not(Box::new(Condition::DefeatedBoss(BossKind::Agorath)))
         ]
     },
@@ -52,7 +54,7 @@ make_event!(
             base_probability: Probability::new(80),
             weighted_regions: vec![(WorldRegion::Sunreach, 1)],
             conditions: vec![
-                Condition::HasTag("fighting_agorath"),
+                Condition::QuestFlag(QUEST_ID, "fighting_agorath"),
                 Condition::Not(Box::new(Condition::DefeatedBoss(BossKind::Agorath)))
             ]
         },
@@ -97,10 +99,16 @@ make_event!(
                 }),
                 ..Default::default()
             }],
-            extra_consequences: vec![Consequence {
-                kind: ConsequenceKind::AddTag("fighting_agorath".to_string()),
-                ..Default::default()
-            }],
+            extra_consequences: vec![
+                Consequence {
+                    kind: ConsequenceKind::StartQuest(QUEST_ID),
+                    ..Default::default()
+                },
+                Consequence {
+                    kind: ConsequenceKind::SetQuestFlag(QUEST_ID, "fighting_agorath"),
+                    ..Default::default()
+                },
+            ],
             ..Default::default()
         },],
     }
@@ -127,7 +135,7 @@ fn agorath_battle_win(_: EventBuildState) -> Event {
                 ],
                 extra_consequences: vec![
                     Consequence {
-                        kind: ConsequenceKind::RemoveTag("fighting_agorath".to_string()),
+                        kind: ConsequenceKind::RemoveQuestFlag(QUEST_ID, "fighting_agorath"),
                         ..Default::default()
                     },
                 ],

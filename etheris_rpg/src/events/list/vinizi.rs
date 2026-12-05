@@ -3,7 +3,7 @@ use etheris_data::{items, world::regions::RegionKind};
 use super::prelude::*;
 
 const EMOJI: Emoji = Emoji::from_emote(Some("vinizi"), 1215290819133837364);
-const TAG_FIRST_STAGE: &str = "vinizi_first_stage";
+const QUEST_ID: &str = "vinizi_mark";
 
 const REGIONS: &[(WorldRegion, i32)] = &[
     (WorldRegion::Emerelis, 1),
@@ -25,7 +25,10 @@ pub fn vinizi_first_encounter(_: EventBuildState) -> Event {
         spawn: EventSpawn {
             base_probability: Probability::new(60),
             weighted_regions: REGIONS.to_vec(),
-            conditions: vec![Condition::Not(Box::new(Condition::HasTag("has_known_vinizi")))],
+            conditions: vec![
+                Condition::Not(Box::new(Condition::QuestFlag(QUEST_ID, "vinizi_met"))),
+                Condition::Not(Box::new(Condition::QuestCompleted(QUEST_ID))),
+            ],
         },
         emoji: EMOJI,
         message: EventMessage::Multiple(&[
@@ -35,7 +38,7 @@ pub fn vinizi_first_encounter(_: EventBuildState) -> Event {
         actions: vec![
             common::ignore_action_with_extra_consequences(vec![
                 Consequence {
-                    kind: ConsequenceKind::AddTag("has_known_vinizi".to_string()),
+                    kind: ConsequenceKind::SetQuestFlag(QUEST_ID, "vinizi_met"),
                     ..Default::default()
                 }
             ]),
@@ -49,7 +52,7 @@ pub fn vinizi_first_encounter(_: EventBuildState) -> Event {
                     }
                 ],
                 extra_consequences: vec![Consequence {
-                    kind: ConsequenceKind::AddTag("has_known_vinizi".to_string()),
+                    kind: ConsequenceKind::SetQuestFlag(QUEST_ID, "vinizi_met"),
                     ..Default::default()
                 }],
                 ..Default::default()
@@ -87,12 +90,7 @@ fn vinizi_first_encounter_interaction(_: EventBuildState) -> Event {
                         ..Default::default()
                     },
                 ],
-                extra_consequences: vec![
-                    Consequence {
-                        kind: ConsequenceKind::AddTag(TAG_FIRST_STAGE.to_string()),
-                        ..Default::default()
-                    }
-                ],
+                extra_consequences: vec![],
                 ..Default::default()
             },
         ]
@@ -117,7 +115,7 @@ fn vinizi_first_interaction_stage_one(_: EventBuildState) -> Event {
                 ],
                 extra_consequences: vec![
                     Consequence {
-                        kind: ConsequenceKind::RemoveTag(TAG_FIRST_STAGE.to_string()),
+                        kind: ConsequenceKind::RemoveQuestFlag(QUEST_ID, "vinizi_marked"),
                         ..Default::default()
                     }
                 ],
@@ -132,6 +130,12 @@ fn vinizi_first_interaction_stage_one(_: EventBuildState) -> Event {
                         ..Default::default()
                     },
                 ],
+                extra_consequences: vec![
+                    Consequence {
+                        kind: ConsequenceKind::SetQuestFlag(QUEST_ID, "vinizi_marked"),
+                        ..Default::default()
+                    }
+                ],
                 ..Default::default()
             }
         ]
@@ -144,7 +148,10 @@ pub fn vinizi_first_stage(_: EventBuildState) -> Event {
         spawn: EventSpawn {
             base_probability: Probability::new(5),
             weighted_regions: REGIONS.to_vec(),
-            conditions: vec![Condition::HasTag(TAG_FIRST_STAGE)],
+            conditions: vec![Condition::Or(
+                Box::new(Condition::QuestFlag(QUEST_ID, "vinizi_marked")),
+                Box::new(Condition::QuestCompleted(QUEST_ID)),
+            )],
         },
         emoji: EMOJI,
         message: EventMessage::Multiple(&[
@@ -162,7 +169,12 @@ pub fn vinizi_first_stage(_: EventBuildState) -> Event {
                         ..Default::default()
                     }
                 ],
-                extra_consequences: vec![],
+                extra_consequences: vec![
+                    Consequence {
+                        kind: ConsequenceKind::SetQuestFlag(QUEST_ID, "vinizi_story"),
+                        ..Default::default()
+                    }
+                ],
                 ..Default::default()
             },
             Action {
@@ -176,7 +188,7 @@ pub fn vinizi_first_stage(_: EventBuildState) -> Event {
                 ],
                 extra_consequences: vec![
                     Consequence {
-                        kind: ConsequenceKind::RemoveTag("vinizi_first_stage".to_string()),
+                        kind: ConsequenceKind::RemoveQuestFlag(QUEST_ID, "vinizi_marked"),
                         probability: Probability::new(5),
                         ..Default::default()
                     }

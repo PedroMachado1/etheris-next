@@ -3,7 +3,7 @@ use weaklings::weak_shredder;
 
 use crate::BodyImmunities;
 
-const TAG: &str = "knows_about_shredders";
+const QUEST_ID: &str = "shredders_pact";
 
 use super::prelude::*;
 pub fn basic_shredder_first_encounter(_: EventBuildState) -> Event {
@@ -14,7 +14,10 @@ pub fn basic_shredder_first_encounter(_: EventBuildState) -> Event {
         spawn: EventSpawn {
             base_probability: Probability::new(80),
             weighted_regions: vec![(WorldRegion::Gloomwood, 2), (WorldRegion::Mudland, 3)],
-            conditions: vec![Condition::Not(Box::new(Condition::HasTag(TAG)))],
+            conditions: vec![Condition::Not(Box::new(Condition::QuestFlag(
+                QUEST_ID,
+                "shredders_met",
+            )))],
         },
         emoji: Emoji::from_unicode("🔪"),
         message: EventMessage::Conditional(vec![
@@ -29,10 +32,10 @@ pub fn basic_shredder_first_encounter(_: EventBuildState) -> Event {
                     Consequence {
                         kind: ConsequenceKind::Event(basic_shredder_robbery),
                         extra_consequences: vec![Consequence {
-                            kind: ConsequenceKind::AddTag(TAG.to_string()),
+                            kind: ConsequenceKind::SetQuestFlag(QUEST_ID, "shredders_met"),
                             ..Default::default()
                         }, Consequence {
-                            kind: ConsequenceKind::AddTag("shredders_toy".to_string()),
+                            kind: ConsequenceKind::SetQuestFlag(QUEST_ID, "toy"),
                             ..Default::default()
                         }],
                         ..Default::default()
@@ -47,10 +50,10 @@ pub fn basic_shredder_first_encounter(_: EventBuildState) -> Event {
                     Consequence {
                         kind: ConsequenceKind::Message { message: "o Retalhador olhou para você furioso e respondeu: \"Certo. Saiba que você acabou de decretar o seu fim, os Retalhadores nunca vão te deixar em paz.\", e então sumiu entre as árvores.".into(), emoji: None },
                         extra_consequences: vec![Consequence {
-                            kind: ConsequenceKind::AddTag("hated_by_shredders".to_string()),
+                            kind: ConsequenceKind::SetQuestFlag(QUEST_ID, "hated"),
                             ..Default::default()
                         }, Consequence {
-                            kind: ConsequenceKind::AddTag(TAG.to_string()),
+                            kind: ConsequenceKind::SetQuestFlag(QUEST_ID, "shredders_met"),
                             ..Default::default()
                         }],
                         ..Default::default()
@@ -70,7 +73,10 @@ pub fn basic_shredder_robbery(state: EventBuildState) -> Event {
         spawn: EventSpawn {
             base_probability: Probability::new(30),
             weighted_regions: vec![(WorldRegion::Gloomwood, 1), (WorldRegion::Mudland, 2)],
-            conditions: vec![Condition::HasTag(TAG), Condition::HasTag("shredders_toy")],
+            conditions: vec![
+                Condition::QuestFlag(QUEST_ID, "shredders_met"),
+                Condition::QuestFlag(QUEST_ID, "toy"),
+            ],
         },
         emoji: Emoji::from_unicode("🔪"),
         message: EventMessage::Conditional(vec![
@@ -99,11 +105,11 @@ pub fn basic_shredder_robbery(state: EventBuildState) -> Event {
                         ..Default::default()
                     },
                     Consequence {
-                        kind: ConsequenceKind::AddTag("hated_by_shredders".to_string()),
+                        kind: ConsequenceKind::SetQuestFlag(QUEST_ID, "hated"),
                         ..Default::default()
                     },
                     Consequence {
-                        kind: ConsequenceKind::RemoveTag("shredders_toy".to_string()),
+                        kind: ConsequenceKind::RemoveQuestFlag(QUEST_ID, "toy"),
                         ..Default::default()
                     }
                 ],
@@ -120,7 +126,10 @@ make_event!(
         spawn: EventSpawn {
             base_probability: Probability::new(8),
             weighted_regions: vec![(WorldRegion::Gloomwood, 2), (WorldRegion::Mudland, 3)],
-            conditions: vec![Condition::HasTag(TAG), Condition::HasTag("hated_by_shredders")]
+            conditions: vec![
+                Condition::QuestFlag(QUEST_ID, "shredders_met"),
+                Condition::QuestFlag(QUEST_ID, "hated"),
+            ]
         },
         emoji: Emoji::from_unicode("🔪"),
         message: EventMessage::Single(
@@ -168,7 +177,10 @@ make_event!(
         spawn: EventSpawn {
             base_probability: Probability::new(10),
             weighted_regions: vec![(WorldRegion::Gloomwood, 2), (WorldRegion::Mudland, 3)],
-            conditions: vec![Condition::HasTag(TAG), Condition::HasTag("shredders_toy")]
+            conditions: vec![
+                Condition::QuestFlag(QUEST_ID, "shredders_met"),
+                Condition::QuestFlag(QUEST_ID, "toy"),
+            ]
         },
         emoji: Emoji::from_unicode("🔪"),
         message: EventMessage::Single(
@@ -218,11 +230,11 @@ make_event!(
                         ..Default::default()
                     },
                     Consequence {
-                        kind: ConsequenceKind::AddTag("hated_by_shredders".to_string()),
+                        kind: ConsequenceKind::SetQuestFlag(QUEST_ID, "hated"),
                         ..Default::default()
                     },
                     Consequence {
-                        kind: ConsequenceKind::RemoveTag("shredders_toy".to_string()),
+                        kind: ConsequenceKind::RemoveQuestFlag(QUEST_ID, "toy"),
                         ..Default::default()
                     }
                 ],
@@ -238,10 +250,10 @@ make_event!(shredder_training, Event {
         base_probability: Probability::new(25),
         weighted_regions: vec![(WorldRegion::Gloomwood, 2), (WorldRegion::Mudland, 3)],
         conditions: vec![
-            Condition::HasTag(TAG),
+            Condition::QuestFlag(QUEST_ID, "shredders_met"),
             Condition::Or(
-                Box::new(Condition::HasTag("hated_by_shredders")), 
-                Box::new(Condition::HasTag("shredders_toy"))
+                Box::new(Condition::QuestFlag(QUEST_ID, "hated")),
+                Box::new(Condition::QuestFlag(QUEST_ID, "toy"))
             )
         ]
     },
@@ -326,11 +338,15 @@ fn shredder_training_win(_: EventBuildState) -> Event {
                         kind: ConsequenceKind::Message { message: "você está em paz com os retalhadores!".to_string(), emoji: None },
                         extra_consequences: vec![
                             Consequence {
-                                kind: ConsequenceKind::RemoveTag("hated_by_shredders".to_string()),
+                                kind: ConsequenceKind::RemoveQuestFlag(QUEST_ID, "hated"),
                                 ..Default::default()
                             },
                             Consequence {
-                                kind: ConsequenceKind::RemoveTag("shredders_toy".to_string()),
+                                kind: ConsequenceKind::RemoveQuestFlag(QUEST_ID, "toy"),
+                                ..Default::default()
+                            },
+                            Consequence {
+                                kind: ConsequenceKind::SetQuestFlag(QUEST_ID, "shredders_trial_done"),
                                 ..Default::default()
                             },
                             Consequence {
@@ -354,6 +370,10 @@ fn shredder_training_win(_: EventBuildState) -> Event {
                 ],
                 extra_consequences: vec![
                     Consequence {
+                        kind: ConsequenceKind::SetQuestFlag(QUEST_ID, "shredders_trial_done"),
+                        ..Default::default()
+                    },
+                    Consequence {
                         kind: ConsequenceKind::AddKarma(1),
                         ..Default::default()
                     }
@@ -372,10 +392,10 @@ make_event!(
             base_probability: Probability::new(5),
             weighted_regions: vec![(WorldRegion::Gloomwood, 2), (WorldRegion::Mudland, 3)],
             conditions: vec![
-                Condition::HasTag(TAG),
-                Condition::Not(Box::new(Condition::HasTag("hated_by_shredders"))),
-                Condition::Not(Box::new(Condition::HasTag("shredders_toy"))),
-                Condition::Not(Box::new(Condition::HasTag("shredder_member"))),
+                Condition::QuestFlag(QUEST_ID, "shredders_met"),
+                Condition::Not(Box::new(Condition::QuestFlag(QUEST_ID, "hated"))),
+                Condition::Not(Box::new(Condition::QuestFlag(QUEST_ID, "toy"))),
+                Condition::Not(Box::new(Condition::QuestFlag(QUEST_ID, "member"))),
                 Condition::StrongerThan(weak_shredder()),
             ]
         },
@@ -398,7 +418,11 @@ make_event!(
                         },
                         extra_consequences: vec![
                             Consequence {
-                                kind: ConsequenceKind::AddTag("shredder_member".to_string()),
+                                kind: ConsequenceKind::SetQuestFlag(QUEST_ID, "member"),
+                                ..Default::default()
+                            },
+                            Consequence {
+                                kind: ConsequenceKind::SetQuestFlag(QUEST_ID, "shredders_trial_done"),
                                 ..Default::default()
                             },
                             Consequence {
@@ -436,7 +460,11 @@ make_event!(
                         },
                         extra_consequences: vec![
                             Consequence {
-                                kind: ConsequenceKind::AddTag("hated_by_shredders".to_string()),
+                                kind: ConsequenceKind::SetQuestFlag(QUEST_ID, "hated"),
+                                ..Default::default()
+                            },
+                            Consequence {
+                                kind: ConsequenceKind::SetQuestFlag(QUEST_ID, "shredders_trial_done"),
                                 ..Default::default()
                             },
                             Consequence {
@@ -499,8 +527,8 @@ make_event!(
             base_probability: Probability::new(20),
             weighted_regions: vec![(WorldRegion::Gloomwood, 1), (WorldRegion::Mudland, 3)],
             conditions: vec![
-                Condition::HasTag(TAG),
-                Condition::HasTag("shredder_member")
+                Condition::QuestFlag(QUEST_ID, "shredders_met"),
+                Condition::QuestFlag(QUEST_ID, "member"),
             ]
         },
         emoji: Emoji::from_unicode("💰"),
@@ -561,11 +589,15 @@ make_event!(
                         },
                         extra_consequences: vec![
                             Consequence {
-                                kind: ConsequenceKind::RemoveTag("shredder_member".to_string()),
+                                kind: ConsequenceKind::RemoveQuestFlag(QUEST_ID, "member"),
                                 ..Default::default()
                             },
                             Consequence {
-                                kind: ConsequenceKind::AddTag("hated_by_shredders".to_string()),
+                                kind: ConsequenceKind::SetQuestFlag(QUEST_ID, "hated"),
+                                ..Default::default()
+                            },
+                            Consequence {
+                                kind: ConsequenceKind::SetQuestFlag(QUEST_ID, "shredders_trial_done"),
                                 ..Default::default()
                             },
                             Consequence {
@@ -609,6 +641,10 @@ fn shredder_heist_success(_: EventBuildState) -> Event {
                             Consequence {
                                 kind: ConsequenceKind::RemoveKarma(3),
                                 ..Default::default()
+                            },
+                            Consequence {
+                                kind: ConsequenceKind::CompleteQuest(QUEST_ID),
+                                ..Default::default()
                             }
                         ],
                         ..Default::default()
@@ -638,7 +674,7 @@ fn shredder_heist_failure(_: EventBuildState) -> Event {
                         },
                         extra_consequences: vec![
                             Consequence {
-                                kind: ConsequenceKind::AddTag("shredder_in_debt".to_string()),
+                                kind: ConsequenceKind::SetQuestFlag(QUEST_ID, "in_debt"),
                                 ..Default::default()
                             }
                         ],

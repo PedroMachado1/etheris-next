@@ -442,12 +442,19 @@ pub async fn dungeon(
                 .get_or_create_by_user(&author.id.to_string())
                 .await?;
 
+            let now = Utc::now();
             let chest = claim_dungeon_chest(
                 &mut fresh_char,
                 &mut fresh_account.state,
                 dungeon_def.id,
-                Utc::now(),
+                now,
             )?;
+            let quest_updates = etheris_database::quest_service::on_character_dungeon_cleared(
+                &mut fresh_char,
+                &mut fresh_account.state,
+                dungeon_def.id,
+                now,
+            );
             ctx.db().characters().save(fresh_char).await?;
             ctx.db().accounts().save(fresh_account).await?;
 
@@ -507,6 +514,28 @@ pub async fn dungeon(
                         relic.passive_description
                     ),
                 );
+            }
+
+            if !quest_updates.is_empty() {
+                let quest_lines = quest_updates
+                    .iter()
+                    .map(|upd| {
+                        if let Some(ref rep) = upd.completed {
+                            format!(
+                                "• 🎉 **{}** concluída! (+{} ◎ · +{} XP)",
+                                rep.quest_title, rep.orbs_awarded, rep.xp_awarded
+                            )
+                        } else {
+                            format!(
+                                "• 📜 **{}** avançou para a etapa `{}`!",
+                                upd.quest_title,
+                                upd.new_stage_index + 1
+                            )
+                        }
+                    })
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                chest_embed = chest_embed.add_not_inlined_field("Progresso de Quests", quest_lines);
             }
 
             ctx.send(Response::from(chest_embed)).await?;

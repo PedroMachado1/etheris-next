@@ -133,6 +133,19 @@ pub async fn read(
         pages.push(embed.set_description(description));
     }
 
+    let mut account = ctx
+        .db()
+        .accounts()
+        .get_or_create_by_user(&author.id.to_string())
+        .await?;
+    if etheris_database::quest_service::record_character_lore_read(
+        &mut account.state,
+        item.identifier,
+        item.display_name,
+    ) {
+        ctx.db().accounts().save(account).await?;
+    }
+
     EmbedPagination::new(ctx, pages).send().await?;
 
     Ok(())

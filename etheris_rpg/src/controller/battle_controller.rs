@@ -16,6 +16,9 @@ use etheris_database::{
     combat_v2_service::record_character_slayer_kill,
     common::{DatabaseDateTime, InventoryItem},
     equipment_service::{boss_kind_to_key, effective_character_loadout},
+    quest_service::{
+        ensure_legacy_tags_migrated, on_character_boss_defeated, on_character_enemy_defeated,
+    },
 };
 use etheris_discord::{
     twilight_model::{
@@ -258,12 +261,12 @@ impl BattleController {
 
         if let Some(human_winner) = winners.iter().find_map(|w| w.user.clone()) {
             let mut dropped_relics = Vec::new();
-            let mut defeated_enemies: Vec<(String, String)> = Vec::new();
+            let mut defeated_enemies: Vec<(String, String, Option<BossKind>)> = Vec::new();
             if self.battle.settings.has_consequences {
                 for defeated_idx in self.battle.defeated_fighters.iter().copied() {
                     let defeated = self.battle.get_fighter(defeated_idx);
                     if let Some(eid) = &defeated.enemy_id {
-                        defeated_enemies.push((eid.clone(), defeated.name.clone()));
+                        defeated_enemies.push((eid.clone(), defeated.name.clone(), defeated.boss));
                     }
                     let Some(boss_kind) = defeated.boss else {
                         continue;
@@ -327,6 +330,7 @@ impl BattleController {
                     let mut relic_lines = Vec::new();
                     let mut unlocked_autofarm_names = Vec::new();
                     let mut slayer_notes = Vec::new();
+                    let mut quest_notes = Vec::new();
 
                     if !dropped_relics.is_empty() || !defeated_enemies.is_empty() {
                         let mut account = self
@@ -335,6 +339,9 @@ impl BattleController {
                             .accounts()
                             .get_or_create_by_user(&human_winner.id.to_string())
                             .await?;
+
+                        let now = DatabaseDateTime::now().0;
+                        ensure_legacy_tags_migrated(&mut character, now);
 
                         for (boss_kind, relic) in dropped_relics.iter() {
                             account.state.event_log.push(
@@ -359,8 +366,7 @@ impl BattleController {
                             .iter()
                             .map(|i| i.item.identifier.to_string())
                             .collect();
-                        let now = DatabaseDateTime::now().0;
-                        for (eid, ename) in defeated_enemies.iter() {
+                        for (eid, ename, boss_opt) in defeated_enemies.iter() {
                             let rep = record_bestiary_victory(
                                 &mut account.state,
                                 eid,
@@ -389,6 +395,40 @@ impl BattleController {
                                     slayer_notes.push(format!(
                                         "🎯 **Slayer:** `{}/{}` {}",
                                         c.progress, c.required_kills, c.enemy_name
+                                    ));
+                                }
+                            }
+
+                            let mut q_updates =
+                                on_character_enemy_defeated(&mut character, &mut account.state, eid, now);
+                            if let Some(bk) = boss_opt {
+                                q_updates.extend(on_character_boss_defeated(
+                                    &mut character,
+                                    &mut account.state,
+                                    boss_kind_to_key(*bk),
+                                    now,
+                                ));
+                            }
+                            for upd in q_updates {
+                                if let Some(ref qrep) = upd.completed {
+                                    quest_notes.push(format!(
+                                        "📜 **Quest concluída:** {} **{}**! (+{} ◎ · +{} XP)",
+                                        qrep.quest_emoji,
+                                        qrep.quest_title,
+                                        qrep.orbs_awarded,
+                                        qrep.xp_awarded
+                                    ));
+                                } else if upd.stage_advanced {
+                                    quest_notes.push(format!(
+                                        "📜 **Quest atualizada:** {} **{}** (etapa `{}`)",
+                                        upd.quest_emoji,
+                                        upd.quest_title,
+                                        upd.new_stage_index + 1
+                                    ));
+                                } else {
+                                    quest_notes.push(format!(
+                                        "📜 **{}:** `{}/{}`",
+                                        upd.quest_title, upd.stage_progress, upd.stage_target
                                     ));
                                 }
                             }
@@ -424,6 +464,9 @@ impl BattleController {
                     }
                     for s_note in slayer_notes {
                         reward_text.push_str(&format!("\n{s_note}"));
+                    }
+                    for q_note in quest_notes {
+                        reward_text.push_str(&format!("\n{q_note}"));
                     }
                     if !relic_lines.is_empty() {
                         reward_text.push_str("\n\n**Relíquias Obtidas:**\n");

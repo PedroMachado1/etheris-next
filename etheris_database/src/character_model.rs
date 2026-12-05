@@ -320,6 +320,8 @@ pub struct CharacterModel {
     pub active_dungeon: Option<etheris_core::ActiveDungeonRun>,
     #[serde(default)]
     pub active_autofarm: Option<etheris_core::ActiveAutoFarmSession>,
+    #[serde(default)]
+    pub quests: etheris_core::CharacterQuests,
 }
 
 const fn _default_generation() -> u32 {
@@ -408,6 +410,7 @@ impl CharacterModel {
             slayer: etheris_core::CharacterSlayerState::default(),
             active_dungeon: None,
             active_autofarm: None,
+            quests: etheris_core::CharacterQuests::default(),
         }
     }
 
@@ -979,5 +982,81 @@ mod tests {
             decoded.active_autofarm.as_ref().map(|a| &a.target.target_key),
             Some(&"giant_rat".to_string())
         );
+    }
+
+    #[test]
+    fn test_character_model_bson_roundtrip_with_quests() {
+        let mut character = CharacterModel::new(
+            Id::new(7),
+            "QuestHero".into(),
+            vec![],
+            vec![],
+            Default::default(),
+        );
+        let mut acc = etheris_core::AccountState::new("7".into());
+        let now = chrono::Utc::now();
+
+        let snap = etheris_core::QuestContextSnapshot {
+            player_pl: 300,
+            current_region: etheris_core::RegionId::Tenypt,
+            visited_regions: [etheris_core::RegionId::Tenypt].into_iter().collect(),
+            defeated_bosses: Default::default(),
+            bestiary_discoveries: 0,
+            world_quests_completed: Default::default(),
+        };
+
+        etheris_core::start_quest(
+            &mut character.quests,
+            &mut acc,
+            "boss_ethria_temple",
+            &snap,
+            now,
+            false,
+        )
+        .unwrap();
+        etheris_core::record_quest_enemy_kills(
+            &mut character.quests,
+            &mut acc,
+            "mummified_swordsman",
+            2,
+            now,
+        );
+        character
+            .quests
+            .set_flag("boss_ethria_temple", "temple_entered", now);
+
+        etheris_core::complete_quest_directly(&mut character.quests, &mut acc, "vinizi_mark", now);
+
+        let doc = bson::to_document(&character).unwrap();
+        let decoded: CharacterModel = bson::from_document(doc).unwrap();
+        assert!(decoded.quests.is_active("boss_ethria_temple"));
+        assert_eq!(decoded.quests.stage_index("boss_ethria_temple"), Some(1));
+        assert_eq!(
+            decoded
+                .quests
+                .get("boss_ethria_temple")
+                .map(|p| p.stage_progress),
+            Some(2)
+        );
+        assert!(decoded
+            .quests
+            .has_flag("boss_ethria_temple", "temple_entered"));
+        assert!(decoded.quests.is_completed("vinizi_mark"));
+
+        let acc_model = crate::account_model::AccountModel {
+            id: ObjectId::new(),
+            user_id: "7".into(),
+            state: acc,
+        };
+        let acc_doc = bson::to_document(&acc_model).unwrap();
+        let acc_decoded: crate::account_model::AccountModel = bson::from_document(acc_doc).unwrap();
+        assert!(acc_decoded
+            .state
+            .world_quests_completed
+            .contains(&"vinizi_mark".to_string()));
+        assert!(acc_decoded
+            .state
+            .discovered_lore
+            .contains(&"vinizi_chronicles".to_string()));
     }
 }

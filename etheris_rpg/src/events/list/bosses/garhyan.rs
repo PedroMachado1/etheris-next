@@ -3,6 +3,8 @@ use weaklings::weak_shredder;
 
 use super::super::prelude::*;
 
+const QUEST_ID: &str = "shredders_pact";
+
 make_event!(garhyan_shredder_first_invitation, Event {
     identifier: "garhyan_shredder_first_invitation",
     spawn: EventSpawn {
@@ -10,8 +12,8 @@ make_event!(garhyan_shredder_first_invitation, Event {
         weighted_regions: vec![(WorldRegion::Gloomwood, 1), (WorldRegion::Mudland, 3)],
         conditions: vec![
             Condition::StrongerThan(weak_shredder()),
-            Condition::HasTag("hated_by_shredders"),
-            Condition::Not(Box::new(Condition::HasTag("fighting_garhyan"))),
+            Condition::QuestFlag(QUEST_ID, "hated"),
+            Condition::Not(Box::new(Condition::QuestFlag(QUEST_ID, "fighting_garhyan"))),
             Condition::Not(Box::new(Condition::DefeatedBoss(BossKind::Garhyan)))
         ]
     },
@@ -147,11 +149,15 @@ make_event!(garhyan_first_agression, Event {
             emoji: None,
             consequences: vec![
                 Consequence {
-                    kind: ConsequenceKind::AddTag("shredder_member".to_string()),
+                    kind: ConsequenceKind::SetQuestFlag(QUEST_ID, "member"),
                     ..Default::default()
                 },
                 Consequence {
-                    kind: ConsequenceKind::RemoveTag("hated_by_shredders".to_string()),
+                    kind: ConsequenceKind::SetQuestFlag(QUEST_ID, "shredders_trial_done"),
+                    ..Default::default()
+                },
+                Consequence {
+                    kind: ConsequenceKind::RemoveQuestFlag(QUEST_ID, "hated"),
                     ..Default::default()
                 },
                 Consequence {
@@ -178,7 +184,7 @@ make_event!(garhyan_rematch, Event {
         base_probability: Probability::new(80),
         weighted_regions: vec![(WorldRegion::Gloomwood, 1), (WorldRegion::Mudland, 3)],
         conditions: vec![
-            Condition::HasTag("fighting_garhyan"),
+            Condition::QuestFlag(QUEST_ID, "fighting_garhyan"),
             Condition::Not(Box::new(Condition::DefeatedBoss(BossKind::Garhyan)))
         ]
     },
@@ -223,7 +229,15 @@ make_event!(garhyan_boss_battle, Event {
             ],
             extra_consequences: vec![
                 Consequence {
-                    kind: ConsequenceKind::AddTag("fighting_garhyan".to_string()),
+                    kind: ConsequenceKind::StartQuest(QUEST_ID),
+                    ..Default::default()
+                },
+                Consequence {
+                    kind: ConsequenceKind::SetQuestFlag(QUEST_ID, "shredders_trial_done"),
+                    ..Default::default()
+                },
+                Consequence {
+                    kind: ConsequenceKind::SetQuestFlag(QUEST_ID, "fighting_garhyan"),
                     ..Default::default()
                 },
             ],
@@ -251,6 +265,12 @@ fn garhyan_defeated(_: EventBuildState) -> Event {
                         ..Default::default()
                     }
                 ],
+                extra_consequences: vec![
+                    Consequence {
+                        kind: ConsequenceKind::RemoveQuestFlag(QUEST_ID, "fighting_garhyan"),
+                        ..Default::default()
+                    },
+                ],
                 ..Default::default()
             },
             Action {
@@ -272,7 +292,7 @@ fn garhyan_defeated(_: EventBuildState) -> Event {
                 ],
                 extra_consequences: vec![
                     Consequence {
-                        kind: ConsequenceKind::RemoveTag("fighting_garhyan".to_string()),
+                        kind: ConsequenceKind::RemoveQuestFlag(QUEST_ID, "fighting_garhyan"),
                         ..Default::default()
                     },
                     Consequence {

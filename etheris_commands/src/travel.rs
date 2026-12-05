@@ -234,12 +234,48 @@ pub async fn travel(mut ctx: CommandContext) -> anyhow::Result<()> {
     character.visited_regions.insert(*region);
     character.travel_to(*region);
 
+    let mut travel_quest_note = String::new();
+    if !character.quests.active_entries().is_empty() {
+        let mut account = ctx
+            .db()
+            .accounts()
+            .get_or_create_by_user(&author.id.to_string())
+            .await?;
+        let updates = etheris_database::quest_service::on_character_region_visited(
+            &mut character,
+            &mut account.state,
+            *region,
+            chrono::Utc::now(),
+        );
+        if !updates.is_empty() {
+            ctx.db().accounts().save(account).await?;
+            for upd in updates {
+                if let Some(ref rep) = upd.completed {
+                    travel_quest_note.push_str(&format!(
+                        "\n📜 **Quest concluída:** {} **{}**! (+{} ◎ · +{} XP)",
+                        rep.quest_emoji, rep.quest_title, rep.orbs_awarded, rep.xp_awarded
+                    ));
+                } else {
+                    travel_quest_note.push_str(&format!(
+                        "\n📜 **Quest atualizada:** {} **{}** (etapa `{}`)",
+                        upd.quest_emoji,
+                        upd.quest_title,
+                        upd.new_stage_index + 1
+                    ));
+                }
+            }
+        }
+    }
+
     ctx.db().characters().save(character).await?;
 
     ctx.send(
         Response::new_user_reply(
             &author,
-            format!("você viajou até **{}**!{travel_idle_note}", region),
+            format!(
+                "você viajou até **{}**!{travel_idle_note}{travel_quest_note}",
+                region
+            ),
         )
         .add_emoji_prefix(format!("{} {}", region.kind().emoji_str(), emojis::SUCCESS)),
     )

@@ -1,13 +1,15 @@
 use super::super::prelude::*;
 use etheris_data::{items, BossKind};
 
+const QUEST_ID: &str = "boss_ethria_temple";
+
 make_event!(ethria_first_encounter, Event {
     identifier: "ethria_first_encounter",
     spawn: EventSpawn {
         base_probability: Probability::new(15),
         weighted_regions: vec![(WorldRegion::Tenypt, 1), (WorldRegion::Sandywater, 2)],
         conditions: vec![
-            Condition::Not(Box::new(Condition::HasTag("fighting_ethria"))),
+            Condition::Not(Box::new(Condition::QuestFlag(QUEST_ID, "fighting_ethria"))),
             Condition::Not(Box::new(Condition::DefeatedBoss(BossKind::Ethria)))
         ]
     },
@@ -32,7 +34,7 @@ make_event!(ethria_first_encounter, Event {
 make_event!(ethria_first_meeting, Event {
     identifier: "ethria_first_meeting",
     spawn: EventSpawn::never(),
-    message: EventMessage::Single("no meio do templo há uma mulher de mantos negros e máscara nos olhos. Seus cabelos roxos contrastam com meus lábios brancos. Ela te encara e fala com uma voz fria. \"Não é muito cortês invadir a casa de uma dama...\""), 
+    message: EventMessage::Single("no meio do templo há uma mulher de mantos negros e máscara nos olhos. Seus cabelos roxos contrastam com seus lábios brancos. Ela te encara e fala com uma voz fria. \"Não é muito cortês invadir a casa de uma dama...\""), 
     actions: vec![
         Action {
             name: "Continuar ali".to_string(),
@@ -88,7 +90,7 @@ make_event!(
             base_probability: Probability::new(80),
             weighted_regions: vec![(WorldRegion::Tenypt, 1), (WorldRegion::Sandywater, 2)],
             conditions: vec![
-                Condition::HasTag("fighting_ethria"),
+                Condition::QuestFlag(QUEST_ID, "fighting_ethria"),
                 Condition::Not(Box::new(Condition::DefeatedBoss(BossKind::Ethria)))
             ]
         },
@@ -134,7 +136,11 @@ make_event!(ethria_boss_battle, Event {
             ],
             extra_consequences: vec![
                 Consequence {
-                    kind: ConsequenceKind::AddTag("fighting_ethria".to_string()),
+                    kind: ConsequenceKind::StartQuest(QUEST_ID),
+                    ..Default::default()
+                },
+                Consequence {
+                    kind: ConsequenceKind::SetQuestFlag(QUEST_ID, "fighting_ethria"),
                     ..Default::default()
                 },
             ],
@@ -151,17 +157,17 @@ fn ethria_defeated(_: EventBuildState) -> Event {
         message: EventMessage::Single("Ethria cai no chão, derrubando sua katana. Com a perda de sua consciência, o templo perde sua cor roxa escura e vira uma construção normal."),
         actions: vec![
             Action {
-                name: "Pegar sua katana".to_string(),
+                name: "Examinar o altar purificado".to_string(),
                 emoji: None,
                 consequences: vec![
                     Consequence {
                         kind: ConsequenceKind::Rewards {
-                            message: "você recolhe a katana de Ethria.".to_string(),
+                            message: "entre os destroços do altar purificado de Ethria você recolhe espólios remanescentes.".to_string(),
                             iterations: 1,
                             items: vec![
-                                (Probability::ALWAYS, items::tool::ETHRIA_KATANA, (1, 1))
+                                (Probability::new(35), items::special::INTELLIGENCE_CRYSTAL, (1, 1))
                             ],
-                            orbs: (0, 0),
+                            orbs: (150, 250),
                             xp: XpReward::default()
                         },
                         ..Default::default()
@@ -169,7 +175,7 @@ fn ethria_defeated(_: EventBuildState) -> Event {
                 ],
                 extra_consequences: vec![
                     Consequence {
-                        kind: ConsequenceKind::RemoveTag("fighting_ethria".to_string()),
+                        kind: ConsequenceKind::RemoveQuestFlag(QUEST_ID, "fighting_ethria"),
                         ..Default::default()
                     },
                 ],

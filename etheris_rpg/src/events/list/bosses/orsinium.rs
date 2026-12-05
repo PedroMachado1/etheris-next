@@ -1,13 +1,15 @@
 use super::super::prelude::*;
 use etheris_data::{items, BossKind};
 
+const QUEST_ID: &str = "colossus_awakening";
+
 make_event!(orsinium_first_encounter, Event {
     identifier: "orsinium_first_encounter",
     spawn: EventSpawn {
         base_probability: Probability::new(5),
         weighted_regions: vec![(WorldRegion::Wornpeaks, 1)],
         conditions: vec![
-            Condition::Not(Box::new(Condition::HasTag("fighting_orsinium"))),
+            Condition::Not(Box::new(Condition::QuestFlag(QUEST_ID, "fighting_orsinium"))),
             Condition::Not(Box::new(Condition::DefeatedBoss(BossKind::Orsinium)))
         ]
     },
@@ -57,7 +59,7 @@ make_event!(orsinium_rematch, Event {
         base_probability: Probability::new(80),
         weighted_regions: vec![(WorldRegion::Wornpeaks, 1)],
         conditions: vec![
-            Condition::HasTag("fighting_orsinium"),
+            Condition::QuestFlag(QUEST_ID, "fighting_orsinium"),
             Condition::Not(Box::new(Condition::DefeatedBoss(BossKind::Orsinium)))
         ]
     },
@@ -102,7 +104,11 @@ make_event!(orsinium_boss_battle, Event {
             ],
             extra_consequences: vec![
                 Consequence {
-                    kind: ConsequenceKind::AddTag("fighting_orsinium".to_string()),
+                    kind: ConsequenceKind::StartQuest(QUEST_ID),
+                    ..Default::default()
+                },
+                Consequence {
+                    kind: ConsequenceKind::SetQuestFlag(QUEST_ID, "fighting_orsinium"),
                     ..Default::default()
                 },
             ],
@@ -137,7 +143,7 @@ fn orsinium_defeated(_: EventBuildState) -> Event {
                 ],
                 extra_consequences: vec![
                     Consequence {
-                        kind: ConsequenceKind::RemoveTag("fighting_orsinium".to_string()),
+                        kind: ConsequenceKind::RemoveQuestFlag(QUEST_ID, "fighting_orsinium"),
                         ..Default::default()
                     },
                 ],

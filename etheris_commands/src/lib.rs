@@ -26,6 +26,7 @@ mod allocate;
 mod autofarm;
 mod battle;
 mod bencaos;
+mod bestiario;
 mod common;
 mod consume;
 mod craft;
@@ -47,6 +48,7 @@ mod mastery;
 mod meditate;
 mod professions;
 mod profile;
+mod quests;
 mod read;
 mod refine;
 mod register;
@@ -119,6 +121,8 @@ pub static COMMANDS: Lazy<CommandMap> = Lazy::new(|| {
     register_command!(map, bencaos::BencaosCommand);
     register_command!(map, dungeon::DungeonCommand);
     register_command!(map, slayer::SlayerCommand);
+    register_command!(map, quests::QuestsCommand);
+    register_command!(map, bestiario::BestiarioCommand);
 
     autofarm::register_commands(&mut map);
     idle::register_commands(&mut map);

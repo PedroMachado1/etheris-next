@@ -4,7 +4,7 @@ use super::prelude::*;
 
 const EMOJI: Emoji = Emoji::from_emote(Some("corlyn"), 1267479446206545952);
 
-const ANTI_TAG: &str = "ignored_by_corlyn";
+const QUEST_ID: &str = "corlyn_abnegation";
 
 pub fn corlyn_first_encounter(_: EventBuildState) -> Event {
     Event {
@@ -12,9 +12,11 @@ pub fn corlyn_first_encounter(_: EventBuildState) -> Event {
         spawn: EventSpawn {
             base_probability: Probability::new(60),
             weighted_regions: vec![(WorldRegion::Murkswamp, 1), (WorldRegion::Sunreach, 1)],
-            conditions: vec![Condition::Not(Box::new(Condition::HasTag(
-                "has_known_corlyn",
-            )))],
+            conditions: vec![
+                Condition::Not(Box::new(Condition::QuestFlag(QUEST_ID, "corlyn_met"))),
+                Condition::Not(Box::new(Condition::QuestCompleted(QUEST_ID))),
+                Condition::Not(Box::new(Condition::QuestFailed(QUEST_ID))),
+            ],
         },
         emoji: EMOJI,
         message: EventMessage::Multiple(&[
@@ -23,7 +25,7 @@ pub fn corlyn_first_encounter(_: EventBuildState) -> Event {
         ]),
         actions: vec![
             common::ignore_action_with_extra_consequences(vec![Consequence {
-                kind: ConsequenceKind::AddTag("has_known_corlyn".to_string()),
+                kind: ConsequenceKind::SetQuestFlag(QUEST_ID, "corlyn_met"),
                 ..Default::default()
             }]),
             Action {
@@ -34,7 +36,7 @@ pub fn corlyn_first_encounter(_: EventBuildState) -> Event {
                     ..Default::default()
                 }],
                 extra_consequences: vec![Consequence {
-                    kind: ConsequenceKind::AddTag("has_known_corlyn".to_string()),
+                    kind: ConsequenceKind::SetQuestFlag(QUEST_ID, "corlyn_met"),
                     ..Default::default()
                 }],
                 ..Default::default()
@@ -62,7 +64,7 @@ fn corlyn_first_encounter_interaction(_: EventBuildState) -> Event {
                     },
                 ],
                 extra_consequences: vec![Consequence {
-                    kind: ConsequenceKind::AddTag(ANTI_TAG.to_string()),
+                    kind: ConsequenceKind::FailQuest(QUEST_ID, "Afastou-se de Corlyn".to_string()),
                     ..Default::default()
                 }],
                 ..Default::default()
@@ -110,7 +112,7 @@ fn corlyn_first_interaction_question(_: EventBuildState) -> Event {
                     },
                 ],
                 extra_consequences: vec![Consequence {
-                    kind: ConsequenceKind::AddTag(ANTI_TAG.to_string()),
+                    kind: ConsequenceKind::FailQuest(QUEST_ID, "Desafiou a visão de Corlyn".to_string()),
                     ..Default::default()
                 }],
                 ..Default::default()
@@ -136,7 +138,7 @@ fn corlyn_first_quest(_: EventBuildState) -> Event {
                     },
                 ],
                 extra_consequences: vec![Consequence {
-                    kind: ConsequenceKind::AddTag(ANTI_TAG.to_string()),
+                    kind: ConsequenceKind::FailQuest(QUEST_ID, "Recusou a tarefa de Corlyn".to_string()),
                     ..Default::default()
                 }],
                 ..Default::default()
@@ -151,7 +153,7 @@ fn corlyn_first_quest(_: EventBuildState) -> Event {
                     },
                 ],
                 extra_consequences: vec![Consequence {
-                    kind: ConsequenceKind::AddTag("corlyn_quest".to_string()),
+                    kind: ConsequenceKind::SetQuestFlag(QUEST_ID, "corlyn_accepted"),
                     ..Default::default()
                 }],
                 ..Default::default()
@@ -167,8 +169,9 @@ pub fn corlyn_quest_icefields(_: EventBuildState) -> Event {
             base_probability: Probability::new(50),
             weighted_regions: vec![(WorldRegion::Icefields, 1)],
             conditions: vec![
-                Condition::HasTag("corlyn_quest"), 
-                Condition::Not(Box::new(Condition::HasTag(ANTI_TAG)))
+                Condition::QuestFlag(QUEST_ID, "corlyn_accepted"),
+                Condition::QuestActive(QUEST_ID),
+                Condition::Not(Box::new(Condition::QuestFailed(QUEST_ID))),
             ],
         },
         emoji: EMOJI,
@@ -182,40 +185,18 @@ pub fn corlyn_quest_icefields(_: EventBuildState) -> Event {
                     Consequence {
                         kind: ConsequenceKind::Message {
                             emoji: Some(EMOJI),
-                            message: "Corlyn pega a Katana de Ethria. \"Entendo. Então Ethria realmente abandonou Yiuricat. Uma pena mesmo. Obrigado, avatar. Aguardaremos a Era da Abnegação juntos!\". Depois de dizer isso, Corlyn te entrega uma bolsa com vários itens e dá as costas em meio à neve.".to_string(), 
+                            message: "Corlyn pega a Katana de Ethria. \"Entendo. Então Ethria realmente abandonou Yiuricat. Uma pena mesmo. Obrigado, avatar. Aguardaremos a Era da Abnegação juntos!\". Depois de dizer isso, Corlyn te entrega uma bolsa de recompensas e dá as costas em meio à neve.".to_string(), 
                         },
                         ..Default::default()
                     },
                 ],
                 extra_consequences: vec![
                     Consequence {
-                        kind: ConsequenceKind::RemoveTag("corlyn_quest".to_string()),
-                        ..Default::default()
-                    },
-                    Consequence {
                         kind: ConsequenceKind::RemoveItem(items::tool::ETHRIA_KATANA, 1),
                         ..Default::default()
                     },
                     Consequence {
-                        kind: ConsequenceKind::Rewards {
-                            message: "você recebeu uma bolsa com vários itens!".to_string(),
-                            iterations: 3,
-                            items: vec![
-                                (Probability::new(100), items::special::INVIGORATING_CRYSTAL, (1, 1)),
-                                (Probability::new(100), items::special::INVIGORATING_CRYSTAL, (1, 1)),
-                                (Probability::new(100), items::special::GIFT, (1, 1)),
-                                (Probability::new(100), items::special::GIFT, (1, 1)),
-                                (Probability::new(100), items::special::TRAP, (1, 1)),
-                                (Probability::new(100), items::special::INTELLIGENCE_CRYSTAL, (1, 1)),
-                            ],
-                            orbs: (0, 0),
-                            xp: XpReward {
-                                health: (0, 0),
-                                intelligence: (0, 0),
-                                strength: (0, 0),
-                                knowledge: (0, 0)
-                            }
-                        },
+                        kind: ConsequenceKind::CompleteQuest(QUEST_ID),
                         ..Default::default()
                     },
                 ],

@@ -7,6 +7,7 @@ pub mod common;
 pub mod cooldown;
 pub mod equipment_service;
 pub mod idle_service;
+pub mod quest_service;
 
 use std::sync::Arc;
 

@@ -66,6 +66,7 @@ pub async fn register(
     let generation = account.state.generation;
     let inherited_recipes = account.state.unlocked_recipes.clone();
     let inherited_count = inherited_recipes.len();
+    let starting_orbs = account.state.lineage_bonuses.starting_orbs;
 
     ctx.db()
         .characters()
@@ -74,14 +75,22 @@ pub async fn register(
             Some(account.id),
             generation,
             inherited_recipes,
+            starting_orbs,
             name.clone(),
             personalities,
             skills,
         )
         .await?;
 
-    let lineage_note = if inherited_count > 0 {
-        format!("\n📜 **Herança da Linhagem (Geração #{generation}):** {inherited_count} receita(s) preservada(s) no seu Livro de Receitas.")
+    let orbs_note = if starting_orbs > 0 {
+        format!(" e **+{} ◎** iniciais", starting_orbs.to_readable_string())
+    } else {
+        String::new()
+    };
+    let lineage_note = if inherited_count > 0 || starting_orbs > 0 {
+        format!(
+            "\n📜 **Herança da Linhagem (Geração #{generation}):** {inherited_count} receita(s) preservada(s) no seu Livro de Receitas{orbs_note}."
+        )
     } else {
         format!("\n🧬 **Linhagem:** Geração #{generation} iniciada.")
     };

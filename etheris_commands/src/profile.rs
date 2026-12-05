@@ -90,6 +90,10 @@ pub async fn profile(
     } else {
         String::new()
     };
+    let quests_line = format!(
+        "\n**Quests Ativas**: 📜 `{}` (`/quests`)",
+        character.quests.active_entries().len()
+    );
 
     let embed = EmbedBuilder::new()
         .set_author(EmbedAuthor {
@@ -98,7 +102,7 @@ pub async fn profile(
         })
         .set_color(Color::BLURPLE)
         .set_description(format!(
-            "**Geração**: `#{}`\n{}\n{}\n{}\n{}\n{}\n**Habilidades**: {}\n**Nível de Poder**: `{} PL`\n{}{}",
+            "**Geração**: `#{}`\n{}\n{}\n{}\n{}\n{}\n**Habilidades**: {}\n**Nível de Poder**: `{} PL`\n{}{}{}",
             character.generation,
             character
                 .personalities
@@ -118,7 +122,8 @@ pub async fn profile(
                 .join(", "),
             fighter.pl,
             idle_status_line,
-            combat_bg_line
+            combat_bg_line,
+            quests_line
         ))
         .add_field_with_emoji(
             Emoji::from_unicode("📄"),

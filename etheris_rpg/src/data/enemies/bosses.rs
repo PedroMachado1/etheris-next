@@ -152,8 +152,8 @@ make_enemy!(
             SkillKind::IcyShot,
         ],
         drop: EnemyReward {
-            orbs: (500, 800),
-            xp: (250, 400),
+            orbs: (650, 950),
+            xp: (350, 500),
             items: vec![
                 EnemyRewardItem {
                     amount: (1, 1),
@@ -192,7 +192,7 @@ make_enemy!(
             .with_little_weakness(ImmunityKind::Electric),
         strength: 47,
         intelligence: 139,
-        resistance: 121,
+        resistance: 1210,
         vitality: 312,
         ether: 150,
         weapon: Some(WeaponKind::EthriaKatana),
@@ -208,9 +208,14 @@ make_enemy!(
             SkillKind::BloodDonation,
         ],
         drop: EnemyReward {
-            orbs: (500, 800),
-            xp: (250, 400),
+            orbs: (750, 1100),
+            xp: (400, 600),
             items: vec![
+                EnemyRewardItem {
+                    amount: (1, 1),
+                    item: items::tool::ETHRIA_KATANA,
+                    probability: Probability::new(100),
+                },
                 EnemyRewardItem {
                     amount: (1, 1),
                     item: items::special::INVIGORATING_CRYSTAL,
@@ -266,13 +271,18 @@ make_enemy!(
             SkillKind::ResplendentPunch,
         ],
         drop: EnemyReward {
-            orbs: (300, 500),
-            xp: (150, 300),
+            orbs: (900, 1400),
+            xp: (500, 750),
             items: vec![
                 EnemyRewardItem {
                     amount: (1, 1),
                     item: items::special::INVIGORATING_CRYSTAL,
                     probability: Probability::new(100),
+                },
+                EnemyRewardItem {
+                    amount: (1, 1),
+                    item: items::special::INTELLIGENCE_CRYSTAL,
+                    probability: Probability::new(50),
                 },
                 EnemyRewardItem {
                     amount: (1, 1),
@@ -322,12 +332,22 @@ make_enemy!(
             SkillKind::AtomicHollow,
         ],
         drop: EnemyReward {
-            orbs: (700, 1000),
-            xp: (40, 500),
+            orbs: (1400, 2200),
+            xp: (700, 1100),
             items: vec![
                 EnemyRewardItem {
                     amount: (1, 1),
                     item: items::special::INTELLIGENCE_CRYSTAL,
+                    probability: Probability::new(100),
+                },
+                EnemyRewardItem {
+                    amount: (1, 1),
+                    item: items::special::INVIGORATING_CRYSTAL,
+                    probability: Probability::new(100),
+                },
+                EnemyRewardItem {
+                    amount: (1, 1),
+                    item: items::special::GIFT,
                     probability: Probability::new(100),
                 },
                 EnemyRewardItem {
