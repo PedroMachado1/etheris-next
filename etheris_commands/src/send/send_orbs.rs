@@ -13,6 +13,15 @@ pub async fn send_orbs(
     orbs: i64,
 ) -> anyhow::Result<()> {
     let author = ctx.author().await?;
+    if user.id == author.id {
+        ctx.reply(
+            Response::new_user_reply(&author, "você não pode enviar orbs para si mesmo!")
+                .add_emoji_prefix(emojis::ERROR)
+                .set_ephemeral(),
+        )
+        .await?;
+        return Ok(());
+    }
     let orbs = orbs.clamp(1, i64::MAX);
     let author_character = parse_user_character!(ctx, author);
     let user_character = parse_user_character!(ctx, user);

@@ -45,7 +45,7 @@ pub async fn unequip(mut ctx: CommandContext) -> anyhow::Result<()> {
     Ok(())
 }
 
-fn get_cosmetic_item(cosmetic: &Cosmetic) -> Option<Item> {
+pub(crate) fn get_cosmetic_item(cosmetic: &Cosmetic) -> Option<Item> {
     ALL_ITEMS
         .iter()
         .find(|item| {

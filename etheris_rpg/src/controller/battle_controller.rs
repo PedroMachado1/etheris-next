@@ -458,11 +458,18 @@ impl BattleController {
             if character.alive && fighter.killed_by.is_some() {
                 let killer = fighter.killed_by.unwrap();
                 let killer_name = self.battle.get_fighter(killer).name.clone();
+                let cause = format!("Morto(a) por {killer_name}");
                 character.alive = false;
                 character.death_info = Some(DeathInfo {
                     cause: DeathCause::KilledBy(killer_name),
                     date: DatabaseDateTime::now(),
                 });
+                self.ctx
+                    .db()
+                    .accounts()
+                    .record_death_for_character(&character, cause)
+                    .await
+                    .ok();
             }
 
             for fighter in self.battle.fighters.clone() {
@@ -823,8 +830,8 @@ impl BattleController {
                 }
 
                 // Special items
-                match item.display_name {
-                    "invigorating_crystal" => {
+                match resolve_crystal_battle_effect(item.identifier) {
+                    Some(CrystalBattleEffect::Invigorating) => {
                         let hp = (fighter.health().max as f32 * 0.25) as i32;
                         let ether = (fighter.ether.max as f32 * 0.65) as i32;
 
@@ -832,6 +839,7 @@ impl BattleController {
                             let fighter = self.battle.get_fighter_mut(fighter.index);
                             fighter.heal(fighter.index, hp);
                             fighter.ether.add(ether);
+                            fighter.remove_item(item, 1);
                         }
 
                         self.emit_turn_message(format!(
@@ -845,10 +853,11 @@ impl BattleController {
                         self.should_reinput = true;
                         return Ok(());
                     }
-                    "intelligence_crystal" => {
+                    Some(CrystalBattleEffect::Intelligence) => {
                         {
                             let fighter = self.battle.get_fighter_mut(fighter.index);
                             fighter.intelligence_level += 10;
+                            fighter.remove_item(item, 1);
                         }
 
                         self.emit_turn_message(format!(
@@ -862,7 +871,7 @@ impl BattleController {
                         self.should_reinput = true;
                         return Ok(());
                     }
-                    _ => {}
+                    None => {}
                 };
 
                 // Consumable items
@@ -999,5 +1008,37 @@ impl BattleController {
         }
 
         embed
+    }
+}
+
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+pub(crate) enum CrystalBattleEffect {
+    Invigorating,
+    Intelligence,
+}
+
+pub(crate) fn resolve_crystal_battle_effect(identifier: &str) -> Option<CrystalBattleEffect> {
+    match identifier {
+        "invigorating_crystal" => Some(CrystalBattleEffect::Invigorating),
+        "intelligence_crystal" => Some(CrystalBattleEffect::Intelligence),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_crystal_identifier_matching() {
+        assert_eq!(
+            resolve_crystal_battle_effect("invigorating_crystal"),
+            Some(CrystalBattleEffect::Invigorating)
+        );
+        assert_eq!(
+            resolve_crystal_battle_effect("intelligence_crystal"),
+            Some(CrystalBattleEffect::Intelligence)
+        );
+        assert_eq!(resolve_crystal_battle_effect("Cristal Revigorante"), None);
     }
 }

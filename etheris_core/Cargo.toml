@@ -1,0 +1,10 @@
+[package]
+name = "etheris_core"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+etheris_common = { path = "../etheris_common" }
+
+serde = { workspace = true }
+chrono = { workspace = true }

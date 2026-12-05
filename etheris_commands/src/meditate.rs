@@ -42,6 +42,10 @@ pub async fn meditate(mut ctx: CommandContext) -> anyhow::Result<()> {
         .create_cooldown(author.id, "MEDITATE", chrono::Duration::try_minutes(25).unwrap())
         .await?;
 
+    let mut character = character;
+    character.action_points = character.action_points.saturating_sub(3);
+    ctx.db().characters().save(character.clone()).await?;
+
     let inner_shadow = create_inner_shadow(author.clone(), &character); 
     let inner_shadow_name = inner_shadow.name.clone();
 
@@ -143,6 +147,9 @@ pub async fn meditate(mut ctx: CommandContext) -> anyhow::Result<()> {
     } else {
         let knowledge_xp = 1 + (total_dmg_dealt_ratio * 10.0).round() as u32;
         let intelligence_xp = 3 + (total_dmg_dealt_ratio * 30.0).round() as u32;
+
+        character.knowledge_xp += knowledge_xp;
+        character.intelligence_xp += intelligence_xp;
 
         ctx.db().characters().save(character).await?;
 

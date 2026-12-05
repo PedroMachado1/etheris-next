@@ -76,13 +76,6 @@ pub fn command(attr: TokenStream2, input: TokenStream2) -> Result<TokenStream2> 
         })
         .unwrap_or_default();
 
-    let city_required = util::get_attribute_argument_literal(&attrs, "city_required")
-        .map(|lit| match lit {
-            Lit::Bool(bool) => bool.value,
-            _ => false,
-        })
-        .unwrap_or_default();
-
     // generate the code for the struct and impl
     let expanded = quote! {
         #vis struct #struct_name;
@@ -91,7 +84,6 @@ pub fn command(attr: TokenStream2, input: TokenStream2) -> Result<TokenStream2> 
             fn command_config(&self) -> CommandConfig {
                 CommandConfig {
                     character_required: #character_required,
-                    city_required: #city_required,
                 }
             }
 

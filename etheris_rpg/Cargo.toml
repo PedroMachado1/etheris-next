@@ -10,6 +10,7 @@ etheris_discord = { path = "../etheris_discord" }
 etheris_database = { path = "../etheris_database" }
 etheris_data = { path = "../etheris_data" }
 etheris_common = { path = "../etheris_common" }
+etheris_core = { path = "../etheris_core" }
 etheris_framework = { path = "../etheris_framework" }
 etheris_macros = { path = "../etheris_macros" }
 etheris_util = { path = "../etheris_util" }

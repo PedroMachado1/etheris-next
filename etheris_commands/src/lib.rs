@@ -6,7 +6,7 @@ use etheris_framework::Command;
 use once_cell::sync::Lazy;
 use std::collections::HashMap;
 
-type BoxedCommand = Box<(dyn Command + Send + Sync)>;
+type BoxedCommand = Box<dyn Command + Send + Sync>;
 
 #[macro_export]
 macro_rules! register_command {
@@ -35,10 +35,12 @@ mod hunt;
 mod infos;
 mod inventory;
 mod learn;
+mod lineage;
 mod meditate;
 mod profile;
 mod read;
 mod register;
+mod relics;
 mod rest;
 mod sell;
 mod shop;
@@ -69,6 +71,8 @@ pub static COMMANDS: Lazy<CommandMap> = Lazy::new(|| {
     register_command!(map, tutorial::TutorialCommand);
     register_command!(map, register::RegisterCommand);
     register_command!(map, profile::ProfileCommand);
+    register_command!(map, lineage::LineageCommand);
+    register_command!(map, relics::RelicsCommand);
     register_command!(map, skills::SkillsCommand);
     register_command!(map, infos::WalletCommand);
     register_command!(map, train::TrainCommand);
@@ -85,7 +89,6 @@ pub static COMMANDS: Lazy<CommandMap> = Lazy::new(|| {
     register_command!(map, shop::ShopCommand);
     register_command!(map, hunt::HuntCommand);
     register_command!(map, usecmd::UsecmdCommand);
-    //register_command!(map, infos::HealthCommand);
     register_command!(map, inventory::InventoryCommand);
     register_command!(map, equip::EquipCommand);
     register_command!(map, unequip::UnequipCommand);

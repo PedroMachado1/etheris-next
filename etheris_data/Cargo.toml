@@ -10,7 +10,6 @@ etheris_common = { path = "../etheris_common" }
 etheris_discord = { path = "../etheris_discord" }
 etheris_macros = { path = "../etheris_macros" }
 
-bson = { workspace = true }
 serde = { workspace = true }
 once_cell = { workspace = true }
 rand = { workspace = true }

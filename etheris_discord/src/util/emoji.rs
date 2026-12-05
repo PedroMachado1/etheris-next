@@ -61,14 +61,24 @@ impl<'a> Emoji<'a> {
             return Emoji::from_unicode(s);
         }
 
-        if let Some(s) = s.strip_prefix("a:") {
-            let parts: Vec<&str> = s[2..].split(':').collect();
-            let id: u64 = parts[1].parse().unwrap_or(1);
+        if let Some(rest) = s.strip_prefix("a:") {
+            let parts: Vec<&str> = rest.split(':').collect();
+            if parts.len() < 2 {
+                return Emoji::from_unicode(s);
+            }
+            let Ok(id) = parts[1].parse::<u64>() else {
+                return Emoji::from_unicode(s);
+            };
 
             Emoji::from_animated_emote(Some(parts[0]), id)
         } else {
-            let parts: Vec<&str> = s[1..].split(':').collect();
-            let id: u64 = parts[1].parse().unwrap_or(1);
+            let parts: Vec<&str> = s.trim_start_matches(':').split(':').collect();
+            if parts.len() < 2 {
+                return Emoji::from_unicode(s);
+            }
+            let Ok(id) = parts[1].parse::<u64>() else {
+                return Emoji::from_unicode(s);
+            };
 
             Emoji::from_emote(Some(parts[0]), id)
         }
@@ -91,6 +101,26 @@ impl<'a> Emoji<'a> {
             name,
             animated: true,
             id: Id::new(id),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_emoji_new_animated_and_malformed() {
+        assert_eq!(
+            Emoji::new("<a:fire:123456>"),
+            Emoji::from_animated_emote(Some("fire"), 123456)
+        );
+        assert_eq!(
+            Emoji::new("<:gem:999>"),
+            Emoji::from_emote(Some("gem"), 999)
+        );
+        for raw in ["", ":", "<a:>", "<a:x>", "<::>"] {
+            let _ = Emoji::new(raw);
         }
     }
 }

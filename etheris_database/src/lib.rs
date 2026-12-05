@@ -1,4 +1,5 @@
-pub mod building;
+pub mod account_commands;
+pub mod account_model;
 pub mod character_commands;
 pub mod character_model;
 pub mod common;
@@ -6,12 +7,14 @@ pub mod cooldown;
 
 use std::sync::Arc;
 
+use account_commands::AccountCommands;
+use account_model::AccountModel;
 use bson::doc;
 use character_commands::CharacterCommands;
 
 use character_model::CharacterModel;
 use cooldown::{CooldownCommands, CooldownModel};
-use mongodb::{Client, Collection, Database, IndexModel};
+use mongodb::{options::IndexOptions, Client, Collection, Database, IndexModel};
 
 pub use mongodb::bson;
 pub use mongodb::error::Error as MongoDBError;
@@ -54,11 +57,26 @@ impl EtherisDatabase {
             .await
             .unwrap();
 
+        // ACCOUNTS INDEXES
+        let accounts: Collection<AccountModel> = self.db().collection("accounts");
+        accounts
+            .create_index(
+                IndexModel::builder()
+                    .keys(doc! { "user_id": 1 })
+                    .options(IndexOptions::builder().unique(true).build())
+                    .build(),
+                None,
+            )
+            .await
+            .unwrap();
+
         // CHARACTERS INDEXES
         let characters: Collection<CharacterModel> = self.db().collection("characters");
         characters
             .create_index(
-                IndexModel::builder().keys(doc! { "user_id": 1 }).build(),
+                IndexModel::builder()
+                    .keys(doc! { "user_id": 1, "alive": 1 })
+                    .build(),
                 None,
             )
             .await
@@ -67,9 +85,14 @@ impl EtherisDatabase {
 
     pub fn db(&self) -> Database {
         self.client.database(match *self.state {
-            DatabaseState::Debug => "etheris_debug",
-            DatabaseState::Release => "etheris_release",
+            DatabaseState::Debug => "etheris_v2_debug",
+            DatabaseState::Release => "etheris_v2_release",
         })
+    }
+
+    pub fn accounts(&self) -> AccountCommands {
+        let collection = self.db().collection("accounts");
+        AccountCommands::new(collection, self.clone())
     }
 
     pub fn characters(&self) -> CharacterCommands {

@@ -89,6 +89,10 @@ pub async fn hunt(mut ctx: CommandContext) -> anyhow::Result<()> {
         enemies.push((*ally).clone());
     }
 
+    let mut character = character;
+    character.action_points = character.action_points.saturating_sub(1);
+    ctx.db().characters().save(character.clone()).await?;
+
     let enemies = enemies
         .into_iter()
         .map(|e| {

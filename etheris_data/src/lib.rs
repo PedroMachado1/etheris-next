@@ -1,9 +1,7 @@
 pub mod appearance;
 mod boss;
-pub mod building;
 pub mod emojis;
 pub mod items;
-pub mod jobs;
 pub mod personality;
 pub mod util;
 pub mod weapon;

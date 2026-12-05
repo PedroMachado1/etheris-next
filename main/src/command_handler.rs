@@ -79,14 +79,29 @@ pub async fn execute_command(
                 DeathCause::Age => "Idade".to_string(),
             };
 
+            let report = ctx
+                .db()
+                .accounts()
+                .record_death_for_character(&character, cause.clone())
+                .await?;
+            let lineage_msg = if report.already_recorded {
+                format!("Geração atual da linhagem: **#{}**.", report.new_generation)
+            } else {
+                format!(
+                    "Sua linhagem recebeu **+{} pontos** (próximo personagem: **Geração #{}**). Use **/linhagem** ou **/registrar** para continuar.",
+                    report.points_awarded, report.new_generation
+                )
+            };
+
             ctx.reply(
                 Response::new_user_reply(
                     &author,
                     format!(
-                        "**o seu personagem morreu.**\nA causa da morte foi: `{cause}`.\n{}", 
+                        "**o seu personagem morreu.**\nA causa da morte foi: `{cause}`.\n{}\n{}", 
                         format_args!("Seu personagem tinha **{} anos** e {} ◎ orbs na carteira.\nDescanse em paz, {}.", 
                             character.age(), character.orbs, character.name
                         ),
+                        lineage_msg
                     )
                 ).add_emoji_prefix(format!("💸{}", emojis::STAMINA)),
             )

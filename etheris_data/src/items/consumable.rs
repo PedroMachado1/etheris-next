@@ -31,6 +31,7 @@ pub const ALL_ITEMS: &[Item] = &[
     COMMON_FISH,
     TROPICAL_FISH,
     GREEN_FISH,
+    POPCORN,
 ];
 
 pub const SALT: Item = Item {
@@ -514,6 +515,24 @@ pub const GREEN_FISH: Item = Item {
     purchase_properties: PurchaseProperties {
         base_price: 35,
         base_sell_price: 15,
+        ..PurchaseProperties::default()
+    },
+    ..Item::default()
+};
+
+pub const POPCORN: Item = Item {
+    identifier: "popcorn",
+    display_name: "Pipoca",
+    emoji: Emoji::from_unicode("🍿"),
+    tags: CONSUMABLE_TAGS,
+    consumption_properties: Some(ConsumptionProperties {
+        health_regenation: 18,
+        ether_regeneration: 4,
+        ..ConsumptionProperties::default()
+    }),
+    purchase_properties: PurchaseProperties {
+        base_price: 20,
+        base_sell_price: 10,
         ..PurchaseProperties::default()
     },
     ..Item::default()

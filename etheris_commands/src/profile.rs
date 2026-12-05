@@ -33,7 +33,8 @@ pub async fn profile(
         })
         .set_color(Color::BLURPLE)
         .set_description(format!(
-            "{}\n{}\n**Habilidades**: {}\n**Nível de Poder**: `{} PL`",
+            "**Geração**: `#{}`\n{}\n{}\n**Habilidades**: {}\n**Nível de Poder**: `{} PL`",
+            character.generation,
             character
                 .personalities
                 .iter()

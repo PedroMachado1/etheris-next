@@ -2,13 +2,13 @@ use etheris_data::items::get_item;
 
 use crate::prelude::*;
 
-#[command("Envie orbs para outro usuário!")]
+#[command("Envie itens para outro usuário!")]
 #[name("enviar item")]
 #[character_required(true)]
 pub async fn send_item(
     mut ctx: CommandContext,
     #[rename("usuário")]
-    #[description("O usuário que você quer ver enviar orbs")]
+    #[description("O usuário para quem você quer enviar itens")]
     user: User,
     #[rename("item")]
     #[description("Item que você quer enviar")]
@@ -18,6 +18,15 @@ pub async fn send_item(
     amount: Option<i64>,
 ) -> anyhow::Result<()> {
     let author = ctx.author().await?;
+    if user.id == author.id {
+        ctx.reply(
+            Response::new_user_reply(&author, "você não pode enviar itens para si mesmo!")
+                .add_emoji_prefix(emojis::ERROR)
+                .set_ephemeral(),
+        )
+        .await?;
+        return Ok(());
+    }
     let amount = amount.unwrap_or(1).clamp(1, i64::MAX);
     let author_character = parse_user_character!(ctx, author);
     let user_character = parse_user_character!(ctx, user);

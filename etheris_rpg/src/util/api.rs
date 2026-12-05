@@ -221,6 +221,8 @@ impl<'a> BattleApi<'a> {
             fighter.vitality.value = 0;
             fighter.resistance.value = 0;
             fighter.ether.value = 0;
+            fighter.is_defeated = true;
+            fighter.killed_by = Some(target_index);
 
             let fighter = fighter.clone();
             self.emit_message(format!("**{}** morreu de tanta sobrecarga. Seu ether interno implodiu e destruiu todos seus orgãos.", fighter.name))
@@ -304,6 +306,14 @@ impl<'a> BattleApi<'a> {
             damage.accuracy = damage.accuracy.saturating_sub(accuracy_loss);
         }
 
+        let target = self.battle().get_fighter(target_index);
+        let on_air_attack_bonus = matches!(culprit.composure, Composure::OnAir(_))
+            && !matches!(target.composure, Composure::OnAir(_));
+        if on_air_attack_bonus && damage.accuracy < u8::MAX {
+            damage.accuracy = damage.accuracy.saturating_add(15).min(u8::MAX - 1);
+        }
+
+        let target = self.battle_mut().get_fighter_mut(target_index);
         if damage.accuracy < u8::MAX {
             let mut dodge_prob = Probability::new(if target.balance > 90 { 3 } else { 0 });
             if target.has_effect(EffectKind::Paralyzed) || target.has_effect(EffectKind::Frozen) {
@@ -311,9 +321,7 @@ impl<'a> BattleApi<'a> {
             }
 
             let unlucky_miss_prob = Probability::new(2);
-            let bad_accuracy_prob = Probability::new(
-                105u8.saturating_sub(damage.accuracy + if target.balance > 80 { 15 } else { 0 }),
-            );
+            let bad_accuracy_prob = calculate_bad_accuracy_prob(damage.accuracy);
 
             let good_accuracy =
                 Probability::new(if target.balance > 90 { 5 } else { 15 }).generate_random_bool();
@@ -333,13 +341,8 @@ impl<'a> BattleApi<'a> {
             damage.amount = 0;
             damage.balance_effectiveness = 0;
             damage.effect = None;
-        }
-
-        if let Composure::OnAir(_) = culprit.composure {
-            if !matches!(target.composure, Composure::OnAir(_)) {
-                damage.amount = (damage.amount as f32 * 1.3) as i32;
-                damage.accuracy = damage.accuracy.saturating_add(15);
-            }
+        } else if on_air_attack_bonus {
+            damage.amount = (damage.amount as f32 * 1.3) as i32;
         }
 
         if target.has_effect(EffectKind::Wet) {
@@ -363,36 +366,13 @@ impl<'a> BattleApi<'a> {
         target.take_damage(culprit_index, damage);
         target.balance = target.balance.saturating_sub(damage.balance_effectiveness);
 
-        let mut falling_prob = match target.balance {
-            0..=10 => 0.5,
-            11..=30 => 0.4,
-            31..=50 => 0.25,
-            51..=80 => 0.15,
-            81..=90 => 0.01,
-            _ => 0.0,
-        };
-
-        match potency {
-            0..=3 => falling_prob *= 0.8,
-            4..=15 => (),
-            16..=25 => falling_prob *= 1.2,
-            26..=80 => falling_prob *= 1.5,
-            _ => falling_prob *= 2.0,
-        };
-
-        if (culprit.pl as f32 * 1.5) < target.pl as f32 {
-            falling_prob *= 0.8;
-        }
-
-        match target.composure {
-            Composure::OnAir(0..=3) => falling_prob *= 1.2,
-            Composure::OnAir(_) => falling_prob *= 0.8,
-            _ => (),
-        }
-
-        if matches!(target.composure, Composure::OnAir(0..)) {
-            falling_prob *= 1.1;
-        }
+        let falling_prob = calculate_falling_probability(
+            target.balance,
+            potency,
+            culprit.pl,
+            target.pl,
+            target.composure,
+        );
 
         // turn_end_queues are used for passives like on_damage or on_damage_miss
         // This is a hack to make the passives work, but it's not the best solution
@@ -443,7 +423,7 @@ impl<'a> BattleApi<'a> {
             && Probability::new(40).generate_random_bool()
             && target.balance > 60
         {
-            self.battle_mut().get_fighter_mut(target_index).composure = Composure::OnGround;
+            self.battle_mut().get_fighter_mut(target_index).composure = Composure::Standing;
 
             let message = [
                 format!(
@@ -610,5 +590,64 @@ impl<'a> BattleApi<'a> {
                     .push(format!("**{}** paralisou devido ao choque!", target_name));
             }
         }
+    }
+}
+
+pub(crate) fn calculate_bad_accuracy_prob(accuracy: u8) -> Probability {
+    Probability::new(105u8.saturating_sub(accuracy))
+}
+
+pub(crate) fn calculate_falling_probability(
+    balance: u8,
+    potency: u8,
+    culprit_pl: i64,
+    target_pl: i64,
+    target_composure: Composure,
+) -> f64 {
+    let mut falling_prob: f64 = match balance {
+        0..=10 => 0.5,
+        11..=30 => 0.4,
+        31..=50 => 0.25,
+        51..=80 => 0.15,
+        81..=90 => 0.01,
+        _ => 0.0,
+    };
+
+    match potency {
+        0..=3 => falling_prob *= 0.8,
+        4..=15 => (),
+        16..=25 => falling_prob *= 1.2,
+        26..=80 => falling_prob *= 1.5,
+        _ => falling_prob *= 2.0,
+    };
+
+    if (culprit_pl as f32 * 1.5) < target_pl as f32 {
+        falling_prob *= 0.8;
+    }
+
+    match target_composure {
+        Composure::OnAir(0..=3) => falling_prob *= 1.2,
+        Composure::OnAir(_) => falling_prob *= 0.8,
+        _ => (),
+    }
+
+    if matches!(target_composure, Composure::OnAir(0..)) {
+        falling_prob *= 1.1;
+    }
+
+    falling_prob.clamp(0.0, 1.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_falling_probability_clamped_and_accuracy_formula() {
+        let p = calculate_falling_probability(0, 90, 500, 100, Composure::OnAir(1));
+        assert!((0.0..=1.0).contains(&p));
+        assert_eq!(calculate_bad_accuracy_prob(100).value(), 5);
+        assert_eq!(calculate_bad_accuracy_prob(250).value(), 0);
+        assert_eq!(calculate_bad_accuracy_prob(80).value(), 25);
     }
 }

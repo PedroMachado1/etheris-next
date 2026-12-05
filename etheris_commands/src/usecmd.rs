@@ -166,6 +166,10 @@ pub async fn usecmd(
                 return Ok(());
             }
 
+            let mut character = parse_user_character!(ctx, author);
+            character.remove_item(item, 1);
+            ctx.db().characters().save(character.clone()).await?;
+
             let user_character = parse_user_character!(ctx, user);
 
             ctx.send_in_channel(
@@ -194,6 +198,7 @@ pub async fn usecmd(
 
             let mut battle_controller = BattleController::new(battle, ctx.clone());
             battle_controller.run().await?;
+            return Ok(());
         }
         _ => {
             ctx.reply(

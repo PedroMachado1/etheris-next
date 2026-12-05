@@ -75,8 +75,18 @@ pub async fn equip(
     };
 
     match cosmetic_properties.kind {
-        CosmeticKind::Face => character.appearance.face_cosmetic = (*cosmetic).into(),
-        CosmeticKind::Head => character.appearance.head_cosmetic = (*cosmetic).into(),
+        CosmeticKind::Face => {
+            if let Some(old_item) = crate::unequip::get_cosmetic_item(&character.appearance.face_cosmetic) {
+                character.add_item(old_item, 1, Some(old_item.default_values.into()));
+            }
+            character.appearance.face_cosmetic = (*cosmetic).into();
+        }
+        CosmeticKind::Head => {
+            if let Some(old_item) = crate::unequip::get_cosmetic_item(&character.appearance.head_cosmetic) {
+                character.add_item(old_item, 1, Some(old_item.default_values.into()));
+            }
+            character.appearance.head_cosmetic = (*cosmetic).into();
+        }
     };
 
     character.remove_item(item, 1);

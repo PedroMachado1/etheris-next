@@ -58,14 +58,37 @@ pub async fn register(
         return Ok(());
     }
 
+    let account = ctx
+        .db()
+        .accounts()
+        .get_or_create_by_user(&author.id.to_string())
+        .await?;
+    let generation = account.state.generation;
+    let inherited_recipes = account.state.unlocked_recipes.clone();
+    let inherited_count = inherited_recipes.len();
+
     ctx.db()
         .characters()
-        .register_character(author.id, name.clone(), personalities, skills)
+        .register_character(
+            author.id,
+            Some(account.id),
+            generation,
+            inherited_recipes,
+            name.clone(),
+            personalities,
+            skills,
+        )
         .await?;
+
+    let lineage_note = if inherited_count > 0 {
+        format!("\n📜 **Herança da Linhagem (Geração #{generation}):** {inherited_count} receita(s) preservada(s) no seu Livro de Receitas.")
+    } else {
+        format!("\n🧬 **Linhagem:** Geração #{generation} iniciada.")
+    };
 
     ctx.reply(Response::new_user_reply(
         &author,
-        format!("você registrou o personagem **{}** com sucesso!\nUse **/perfil** para ver os atributos e aparência do seu personagem.\nUse **/aprender** para escolher as suas primeiras habilidades!\n\n**❓ Sua primeira vez?**\nUse **/tutorial** para aprender o básico de Etheris!", name),
+        format!("você registrou o personagem **{}** com sucesso!{}\nUse **/perfil** para ver os atributos e aparência do seu personagem.\nUse **/aprender** para escolher as suas primeiras habilidades!\n\n**❓ Sua primeira vez?**\nUse **/tutorial** para aprender o básico de Etheris!", name, lineage_note),
     )
     .add_emoji_prefix(emojis::SUCCESS)).await?;
 

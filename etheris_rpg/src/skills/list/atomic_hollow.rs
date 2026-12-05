@@ -33,9 +33,6 @@ impl Skill for AtomicHollow {
         let fighter = api.fighter().clone();
         let target = api.target().clone();
 
-        let cost = calculate_cost(&fighter);
-        api.fighter_mut().ether.value -= cost;
-
         const EFFECT_KINDS: &[EffectKind] = &[EffectKind::Burning, EffectKind::Ice, EffectKind::Bleeding, EffectKind::Shocked];
 
         let base_damage = api.rng().gen_range(10..=15);

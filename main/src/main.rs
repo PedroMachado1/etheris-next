@@ -51,7 +51,13 @@ async fn main() {
     tokio::spawn(async move {
         loop {
             tokio::time::sleep(Duration::from_secs(15)).await;
-            let characters = db.characters().get_all_refilled_characters().await.unwrap();
+            let characters = match db.characters().get_all_refilled_characters().await {
+                Ok(characters) => characters,
+                Err(err) => {
+                    eprintln!("[REFILL ERROR] {err}");
+                    continue;
+                }
+            };
 
             for mut character in characters {
                 let user_id = Id::new(character.user_id.parse::<u64>().unwrap_or(12345678));
@@ -65,11 +71,11 @@ async fn main() {
                 character.stats.resistance.value = character.stats.resistance.max;
                 character.stats.vitality.value = character.stats.vitality.max;
                 character.stats.ether.value = character.stats.ether.max;
-                if character.settings.is_notifications_enabled
-                    && character.action_points < character.max_action_points
-                {
+                if character.action_points < character.max_action_points {
                     character.action_points = character.max_action_points;
-                    send_notification(&client_clone, user_id).await.ok();
+                    if character.settings.is_notifications_enabled {
+                        send_notification(&client_clone, user_id).await.ok();
+                    }
                 }
                 db.characters().save(character.clone()).await.ok();
             }

@@ -2,9 +2,11 @@
 members = [
     "./main",
 
+    "./etheris_core",
     "./etheris_common",
     "./etheris_macros",
     "./etheris_discord",
+    "./etheris_framework",
     "./etheris_commands",
     "./etheris_database",
     "./etheris_data",
@@ -17,13 +19,13 @@ resolver = "2"
 opt-level = 1
 
 [workspace.dependencies]
-serde = "1.0.195"
+serde = { version = "1.0.195", features = ["derive"] }
 serde_json = "1.0.111"
 anyhow = "1.0.75"
 bson = { version = "2.8.1", features = ["chrono-0_4"] }
 rand = "0.8.5"
 async-trait = "0.1.77"
-chrono = "0.4.31"
+chrono = { version = "0.4.31", features = ["serde"] }
 image = "0.25.1"
 tokio = "1.35.1"
 tokio-stream = "0.1.14"

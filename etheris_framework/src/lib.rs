@@ -4,7 +4,6 @@ mod command_context;
 mod context_helper;
 mod embed_pagination;
 mod etheris_client;
-mod framework;
 mod option_handler;
 mod response;
 
@@ -17,6 +16,5 @@ pub use command_context::CommandContext;
 pub use context_helper::CommandContextHelper;
 pub use embed_pagination::EmbedPagination;
 pub use etheris_client::EtherisClient;
-pub use framework::Framework;
 pub use option_handler::OptionHandler;
 pub use response::Response;

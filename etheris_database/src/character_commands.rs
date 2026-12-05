@@ -131,7 +131,7 @@ impl CharacterCommands {
         let mut cursor = self
             .collection
             .find(
-                doc! { "region": bson::to_bson(&region)? },
+                doc! { "region": bson::to_bson(&region)?, "alive": true },
                 mongodb::options::FindOptions::builder()
                     .sort(doc! { "orbs": -1 })
                     .limit(10)
@@ -151,7 +151,7 @@ impl CharacterCommands {
         let mut cursor = self
             .collection
             .find(
-                doc! { "region": bson::to_bson(&region)? },
+                doc! { "region": bson::to_bson(&region)?, "alive": true },
                 mongodb::options::FindOptions::builder()
                     .sort(doc! { "pl": -1 })
                     .limit(10)
@@ -170,12 +170,17 @@ impl CharacterCommands {
     pub async fn register_character(
         &self,
         user_id: Id<UserMarker>,
+        account_id: Option<ObjectId>,
+        generation: u32,
+        inherited_recipes: Vec<String>,
         name: String,
         personalities: Vec<Personality>,
         skills: Vec<SkillKind>,
     ) -> anyhow::Result<CharacterModel> {
         let appearance = generate_random_character_appearance();
         let mut character = CharacterModel::new(user_id, name, personalities, vec![], appearance);
+        character.account_id = account_id;
+        character.generation = generation;
         for skill in skills {
             character.aknowledge_skill(skill);
         }
@@ -186,7 +191,7 @@ impl CharacterCommands {
             Some(ItemValues {
                 values: vec![
                     ItemValue::AlternativeName(format!("Livro de Receitas de {}", character.name)),
-                    ItemValue::Recipes(vec![]),
+                    ItemValue::Recipes(inherited_recipes),
                 ],
             }),
         );

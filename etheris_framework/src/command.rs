@@ -4,7 +4,6 @@ use etheris_discord::twilight_model::id::{marker::ApplicationMarker, Id};
 #[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct CommandConfig {
     pub character_required: bool,
-    pub city_required: bool,
 }
 
 #[async_trait::async_trait]

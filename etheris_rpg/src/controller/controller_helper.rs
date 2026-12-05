@@ -75,19 +75,12 @@ pub async fn tick_every_effect(
 ) -> anyhow::Result<()> {
     for fighter_index in fighters {
         let fighter = controller.battle.get_fighter_mut(*fighter_index);
-        let immunities = fighter.body_immunities.clone();
         let fighter_name = fighter.name.clone();
 
         for effect in fighter.effects.clone() {
             let mut api = BattleApi::new(controller);
             api.fighter_index = *fighter_index;
             api.target_index = *fighter_index;
-
-            let immunity_dmg_multiplier = if let Some(immunity) = effect.kind.affected_immunity() {
-                immunities.dmg_multiplier_from_immunity(immunity)
-            } else {
-                1.0
-            };
 
             match effect.kind {
                 EffectKind::Flaming => {
@@ -102,9 +95,10 @@ pub async fn tick_every_effect(
                             api.fighter_index,
                             DamageSpecifier {
                                 kind: DamageKind::Fire,
-                                amount: (dmg as f64 * immunity_dmg_multiplier) as i32,
+                                amount: dmg,
                                 balance_effectiveness: 1,
                                 accuracy: 100,
+                                culprit: effect.culprit,
                                 ..Default::default()
                             },
                         )
@@ -128,9 +122,10 @@ pub async fn tick_every_effect(
                             api.fighter_index,
                             DamageSpecifier {
                                 kind: DamageKind::Fire,
-                                amount: (dmg as f64 * immunity_dmg_multiplier) as i32,
+                                amount: dmg,
                                 balance_effectiveness: 4,
                                 accuracy: 100,
+                                culprit: effect.culprit,
                                 ..Default::default()
                             },
                         )
@@ -261,6 +256,15 @@ pub async fn tick_every_effect(
                         ));
 
                         let dmg = 20 + (api.fighter().health().max as f32).mul(0.15) as i32;
+                        let immunity_dmg_multiplier = effect
+                            .kind
+                            .affected_immunity()
+                            .map(|immunity| {
+                                api.fighter()
+                                    .body_immunities
+                                    .dmg_multiplier_from_immunity(immunity)
+                            })
+                            .unwrap_or(1.0);
                         api.fighter_mut().take_damage(
                             effect.culprit,
                             DamageSpecifier {
@@ -296,9 +300,10 @@ pub async fn tick_every_effect(
                             api.fighter_index,
                             DamageSpecifier {
                                 kind: DamageKind::Poisonous,
-                                amount: (dmg as f64 * immunity_dmg_multiplier) as i32,
+                                amount: dmg,
                                 balance_effectiveness: 3,
                                 accuracy: 100,
+                                culprit: effect.culprit,
                                 ..Default::default()
                             },
                         )
@@ -367,7 +372,7 @@ pub async fn should_risk_life(
         fighter.flags.insert(FighterFlags::ASKED_TO_RISK_LIFE);
 
         if confirmation {
-            fighter.flags.intersects(FighterFlags::RISKING_LIFE);
+            fighter.flags.insert(FighterFlags::RISKING_LIFE);
             fighter.defeated_by = None;
             fighter.is_defeated = false;
             controller.defer_message(format!(
@@ -493,24 +498,24 @@ pub async fn tick_cycle(
                     Composure::OnAir(meters - 1);
             }
         }
+    }
 
-        // Passives: on_cycle
-        for fighter_index in controller.battle.alive_fighters.clone() {
-            let fighter = controller.battle.get_fighter(fighter_index).clone();
-            let skills = fighter.skills.clone();
+    // Passives: on_cycle
+    for fighter_index in controller.battle.alive_fighters.clone() {
+        let fighter = controller.battle.get_fighter(fighter_index).clone();
+        let skills = fighter.skills.clone();
 
-            for skill in skills {
-                let mut api = BattleApi::new(controller);
-                api.fighter_index = fighter_index;
-                api.target_index = fighter.target;
-                skill
-                    .dynamic_skill
-                    .lock()
-                    .await
-                    .passive_on_cycle(api)
-                    .await
-                    .ok();
-            }
+        for skill in skills {
+            let mut api = BattleApi::new(controller);
+            api.fighter_index = fighter_index;
+            api.target_index = fighter.target;
+            skill
+                .dynamic_skill
+                .lock()
+                .await
+                .passive_on_cycle(api)
+                .await
+                .ok();
         }
     }
 

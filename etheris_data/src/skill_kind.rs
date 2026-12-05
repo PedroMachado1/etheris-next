@@ -93,6 +93,7 @@ impl SkillKind {
             Self::IcyShot,
             Self::IcyBreath,
             Self::WaterJet,
+            Self::BloodSpear,
             Self::WaterBlessing,
             Self::Refresh,
             Self::BloodDonation,
@@ -285,4 +286,10 @@ fn count_personalities_affinities() {
     for (personality, count) in map {
         println!("{personality} has affinity with {count} skills");
     }
+}
+
+#[test]
+fn test_skill_list_contains_blood_spear() {
+    assert!(SkillKind::list().contains(&SkillKind::BloodSpear));
+    assert_eq!(SkillKind::list().len(), 43);
 }

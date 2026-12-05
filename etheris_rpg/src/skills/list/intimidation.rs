@@ -36,7 +36,7 @@ impl Skill for Intimidation {
 
         api.fighter_mut().defense += 2;
 
-        format!("**{}** intimidou todos os inimigos e defendeu!", api.fighter().name);
+        api.emit_message(format!("**{}** intimidou todos os inimigos e defendeu!", api.fighter().name));
 
         Ok(())
     }

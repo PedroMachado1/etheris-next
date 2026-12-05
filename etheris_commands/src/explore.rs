@@ -1,11 +1,12 @@
-use std::collections::HashSet;
+use std::{collections::HashSet, sync::Mutex};
 
 use etheris_rpg::events::{ControllerAction, ControllerFlag, EventController};
 use once_cell::sync::Lazy;
 
 use crate::prelude::*;
 
-static mut USERS_EXPLORING: Lazy<HashSet<Id<UserMarker>>> = Lazy::new(HashSet::new);
+static USERS_EXPLORING: Lazy<Mutex<HashSet<Id<UserMarker>>>> =
+    Lazy::new(|| Mutex::new(HashSet::new()));
 
 #[command("Explore sua região em busca de itens, inimigos ou outras coisas!")]
 #[name("explorar")]
@@ -14,7 +15,11 @@ pub async fn explore(mut ctx: CommandContext) -> anyhow::Result<()> {
     let author = ctx.author().await?;
     let author_id = author.id;
     let character = parse_user_character!(ctx, author);
-    if unsafe { USERS_EXPLORING.contains(&author_id) } {
+    let already_exploring = USERS_EXPLORING
+        .lock()
+        .map(|set| set.contains(&author_id))
+        .unwrap_or(false);
+    if already_exploring {
         ctx.send(
             Response::new_user_reply(&author, "você já está explorando! Finalize sua exploração antes de usar esse comando novamente.")
                 .add_emoji_prefix(emojis::ERROR)
@@ -53,14 +58,14 @@ pub async fn explore(mut ctx: CommandContext) -> anyhow::Result<()> {
         .execute_action(ControllerAction::PickAEvent)
         .await?;
 
-    unsafe {
-        USERS_EXPLORING.insert(author_id);
+    if let Ok(mut set) = USERS_EXPLORING.lock() {
+        set.insert(author_id);
     }
 
     match event_controller.execute().await {
         Ok(_) => {
-            unsafe {
-                USERS_EXPLORING.remove(&author_id);
+            if let Ok(mut set) = USERS_EXPLORING.lock() {
+                set.remove(&author_id);
             }
 
             let mut character = parse_user_character!(ctx, author);
@@ -68,8 +73,8 @@ pub async fn explore(mut ctx: CommandContext) -> anyhow::Result<()> {
             ctx.db().characters().save(character).await?;
         }
         Err(e) => {
-            unsafe {
-                USERS_EXPLORING.remove(&author_id);
+            if let Ok(mut set) = USERS_EXPLORING.lock() {
+                set.remove(&author_id);
             }
             return Err(e);
         }

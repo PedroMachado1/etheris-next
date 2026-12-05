@@ -49,3 +49,39 @@ pub fn get_item_by_weapon(weapon: WeaponKind) -> Item {
         .copied()
         .expect("Every weapon should be also a item")
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_katana_and_popcorn_integrity() {
+        let katana = get_item_by_weapon(WeaponKind::Katana);
+        assert_eq!(katana.identifier, "katana");
+        let ethria = get_item_by_weapon(WeaponKind::EthriaKatana);
+        assert_eq!(ethria.identifier, "ethria_katana");
+        assert!(get_item("ethria_katana").is_some());
+        assert!(get_item("popcorn").is_some());
+
+        let crafted = recipes::get_item_by_recipe(&[
+            recipes::Ingredient::new("corn", 1),
+            recipes::Ingredient::new("salt", 1),
+        ]);
+        assert_eq!(crafted.map(|(i, _, _)| i.identifier), Some("popcorn"));
+
+        for recipe in recipes::ALL_RECIPES {
+            assert!(
+                get_item(recipe.output).is_some(),
+                "Missing recipe output: {}",
+                recipe.output
+            );
+            for ing in recipe.ingredients {
+                assert!(
+                    get_item(ing.item).is_some(),
+                    "Missing recipe ingredient: {}",
+                    ing.item
+                );
+            }
+        }
+    }
+}

@@ -6,6 +6,18 @@ pub struct Pyrotransmutation {
     active: bool
 }
 
+impl Pyrotransmutation {
+    pub(crate) fn finish_cycle_step(&mut self) -> bool {
+        if self.turn_count == 0 {
+            self.active = false;
+            true
+        } else {
+            self.turn_count -= 1;
+            false
+        }
+    }
+}
+
 #[async_trait::async_trait]
 impl Skill for Pyrotransmutation {
     fn kind(&self) -> SkillKind {
@@ -57,9 +69,7 @@ impl Skill for Pyrotransmutation {
             return Ok(());
         }
 
-        if self.turn_count == 0 {
-            self.active = false;
-            
+        if self.finish_cycle_step() {
             let fighter = api.fighter_mut();
             fighter.body_immunities.remove_resistance(ImmunityKind::Fire, 1.0);
             fighter.body_immunities.remove_weakness(ImmunityKind::Water, 1.0);
@@ -68,8 +78,22 @@ impl Skill for Pyrotransmutation {
             api.emit_message(format!("A pirotransmutação de **{}** terminou!", api.fighter().name));
         }
 
-        self.turn_count -= 1;
-
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_pyrotransmutation_turn_zero_no_underflow() {
+        let mut skill = Pyrotransmutation {
+            turn_count: 0,
+            active: true,
+        };
+        assert!(skill.finish_cycle_step());
+        assert!(!skill.active);
+        assert_eq!(skill.turn_count, 0);
     }
 }

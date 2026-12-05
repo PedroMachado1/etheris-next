@@ -8,16 +8,15 @@ edition = "2021"
 [dependencies]
 etheris_discord = { path = "../etheris_discord" }
 etheris_common = { path = "../etheris_common" }
+etheris_core = { path = "../etheris_core" }
 etheris_data = { path = "../etheris_data" }
 etheris_util = { path = "../etheris_util" }
 
 anyhow = { workspace = true }
 serde = { workspace = true }
-serde_json = { workspace = true }
 once_cell = { workspace = true }
 chrono = { workspace = true }
 bson = { workspace = true }
 rand = { workspace = true }
-unidecode = { workspace = true }
 tokio-stream = { workspace = true }
 mongodb = "2.8"

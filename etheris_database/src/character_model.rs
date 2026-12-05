@@ -237,6 +237,10 @@ impl Display for MentalLevel {
 pub struct CharacterModel {
     #[serde(rename = "_id")]
     pub id: ObjectId,
+    #[serde(default)]
+    pub account_id: Option<ObjectId>,
+    #[serde(default = "_default_generation")]
+    pub generation: u32,
     pub user_id: String,
     pub name: String,
     pub settings: CharacterSettings,
@@ -296,6 +300,10 @@ pub struct CharacterModel {
     pub appearance: CharacterAppearance,
 }
 
+const fn _default_generation() -> u32 {
+    1
+}
+
 impl CharacterModel {
     pub fn new(
         user_id: Id<UserMarker>,
@@ -313,6 +321,8 @@ impl CharacterModel {
 
         Self {
             id: ObjectId::new(),
+            account_id: None,
+            generation: 1,
             name,
             user_id: user_id.get().to_string(),
             settings: CharacterSettings {
@@ -575,7 +585,9 @@ impl CharacterModel {
         for item in self.inventory.iter_mut() {
             for value in item.values.values.iter_mut() {
                 if let ItemValue::Recipes(recipes) = value {
-                    recipes.push(recipe.clone())
+                    if !recipes.iter().any(|r| r == &recipe) {
+                        recipes.push(recipe.clone());
+                    }
                 }
             }
         }
@@ -677,15 +689,74 @@ pub(crate) fn internal_remove_item(
     item: Item,
     quantity: usize,
 ) {
-    if let Some((index, inv_item)) = inventory
-        .iter_mut()
-        .enumerate()
-        .find(|(_, i)| i.identifier == item.identifier)
-    {
-        inv_item.quantity = inv_item.quantity.saturating_sub(quantity);
+    let mut remaining = quantity;
+    while remaining > 0 {
+        let Some((index, inv_item)) = inventory
+            .iter_mut()
+            .enumerate()
+            .find(|(_, i)| i.identifier == item.identifier)
+        else {
+            break;
+        };
 
-        if inv_item.quantity == 0 {
+        if inv_item.quantity <= remaining {
+            remaining -= inv_item.quantity;
             inventory.remove(index);
+        } else {
+            inv_item.quantity -= remaining;
+            remaining = 0;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_internal_remove_non_stackable_items_and_over_remove() {
+        let mut inv = vec![
+            InventoryItem {
+                identifier: "recipe_book".into(),
+                quantity: 1,
+                values: ItemValues::empty(),
+            },
+            InventoryItem {
+                identifier: "recipe_book".into(),
+                quantity: 1,
+                values: ItemValues::empty(),
+            },
+            InventoryItem {
+                identifier: "recipe_book".into(),
+                quantity: 1,
+                values: ItemValues::empty(),
+            },
+        ];
+        internal_remove_item(&mut inv, items::special::RECIPE_BOOK, 2);
+        assert_eq!(inv.len(), 1);
+        internal_remove_item(&mut inv, items::special::RECIPE_BOOK, 5);
+        assert!(inv.is_empty());
+    }
+
+    #[test]
+    fn test_add_recipe_deduplicates() {
+        let mut character = CharacterModel::new(
+            Id::new(1),
+            "Teste".into(),
+            vec![],
+            vec![],
+            Default::default(),
+        );
+        character.add_item(
+            items::special::RECIPE_BOOK,
+            1,
+            Some(ItemValues {
+                values: vec![ItemValue::Recipes(vec![])],
+            }),
+        );
+        character.add_recipe("bread".into());
+        character.add_recipe("bread".into());
+        let recipes = character.inventory[0].values.recipes();
+        assert_eq!(recipes.len(), 1);
     }
 }

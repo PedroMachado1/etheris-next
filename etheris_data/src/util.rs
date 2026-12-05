@@ -1,7 +1,7 @@
 use etheris_common::clear_string;
 
 const CHARSET: &str = "abcdefghijklmnopqrstuvwxyzç-";
-const LANGUAGE_CHARSET: &str = "ηλhjircμyzłjwtωsvkaσpdqmxnψ↣";
+const LANGUAGE_CHARSET: &str = "ηλhjircμyzłϑwtωsvkaσpdqmxnψ↣";
 
 pub fn translate(text: &str) -> String {
     let mut output = String::with_capacity(text.len());
@@ -62,4 +62,10 @@ fn test_translation() {
     for str in strs {
         assert_eq!(translate(str), translate(&untranslate(&translate(str))));
     }
+}
+
+#[test]
+fn test_cipher_roundtrip_all_alphabet() {
+    let input = "abcdefghijklmnopqrstuvwxyz-";
+    assert_eq!(untranslate(&translate(input)), input);
 }
