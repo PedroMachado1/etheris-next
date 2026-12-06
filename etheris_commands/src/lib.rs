@@ -132,3 +132,115 @@ pub static COMMANDS: Lazy<CommandMap> = Lazy::new(|| {
 
     map
 });
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashSet;
+
+    use etheris_discord::twilight_model::id::Id;
+
+    use super::*;
+
+    fn is_valid_discord_identifier(segment: &str) -> bool {
+        let len = segment.chars().count();
+        (1..=32).contains(&len)
+            && segment == segment.to_lowercase()
+            && segment
+                .chars()
+                .all(|c| c.is_alphanumeric() || c == '-' || c == '_')
+    }
+
+    #[test]
+    fn test_commands_registry_has_expected_core_commands() {
+        assert!(COMMANDS.len() >= 40);
+        for required in [
+            "registrar",
+            "perfil",
+            "idle iniciar",
+            "equipamentos",
+            "forjar",
+            "refinar",
+            "dungeon",
+            "slayer",
+            "autofarm iniciar",
+            "quests",
+            "bestiario",
+            "linhagem",
+            "reliquias",
+            "log",
+            "tutorial",
+        ] {
+            assert!(
+                COMMANDS.contains_key(required),
+                "missing expected command: {required}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_all_commands_comply_with_discord_limits_and_naming() {
+        for (key, cmd) in COMMANDS.iter() {
+            let built = cmd.build_command(Id::new(1)).build();
+            assert_eq!(key, &built.name);
+
+            let segments: Vec<&str> = key.split_ascii_whitespace().collect();
+            assert!(
+                (1..=2).contains(&segments.len()),
+                "invalid command segment count for '{key}'"
+            );
+            for seg in segments {
+                assert!(
+                    is_valid_discord_identifier(seg),
+                    "invalid command segment '{seg}' in '{key}'"
+                );
+            }
+
+            let desc_len = built.description.chars().count();
+            assert!(
+                (1..=100).contains(&desc_len),
+                "description out of bounds (1..=100) for '{key}': len={desc_len}"
+            );
+            assert!(
+                built.options.len() <= 25,
+                "too many options for '{key}': {}",
+                built.options.len()
+            );
+
+            for option in &built.options {
+                assert!(
+                    is_valid_discord_identifier(&option.name),
+                    "invalid option name '{}' in '{key}'",
+                    option.name
+                );
+                let opt_desc_len = option.description.chars().count();
+                assert!(
+                    (1..=100).contains(&opt_desc_len),
+                    "option description out of bounds for '{key} {}': len={opt_desc_len}",
+                    option.name
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn test_no_parent_command_conflicts_between_standalone_and_subcommand_group() {
+        let mut standalone = HashSet::new();
+        let mut group_parents = HashSet::new();
+
+        for key in COMMANDS.keys() {
+            let mut parts = key.split_ascii_whitespace();
+            let first = parts.next().unwrap();
+            if parts.next().is_some() {
+                group_parents.insert(first);
+            } else {
+                standalone.insert(first);
+            }
+        }
+
+        let conflicts: Vec<_> = standalone.intersection(&group_parents).copied().collect();
+        assert!(
+            conflicts.is_empty(),
+            "parent commands cannot be both standalone and subcommand group: {conflicts:?}"
+        );
+    }
+}

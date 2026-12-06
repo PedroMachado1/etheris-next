@@ -322,6 +322,8 @@ pub struct CharacterModel {
     pub active_autofarm: Option<etheris_core::ActiveAutoFarmSession>,
     #[serde(default)]
     pub quests: etheris_core::CharacterQuests,
+    #[serde(default)]
+    pub version: u64,
 }
 
 const fn _default_generation() -> u32 {
@@ -411,6 +413,7 @@ impl CharacterModel {
             active_dungeon: None,
             active_autofarm: None,
             quests: etheris_core::CharacterQuests::default(),
+            version: 0,
         }
     }
 
@@ -1060,6 +1063,7 @@ mod tests {
             id: ObjectId::new(),
             user_id: "7".into(),
             state: acc,
+            version: 0,
         };
         let acc_doc = bson::to_document(&acc_model).unwrap();
         let acc_decoded: crate::account_model::AccountModel = bson::from_document(acc_doc).unwrap();

@@ -17,10 +17,10 @@ A revitalização **Etheris Next** combina combate tático em turnos e permadeat
 
 | Crate | Papel | Fronteira / Regra |
 |---|---|---|
-| `etheris_core` | Regras puras do Etheris Next: Conta/Linhagem & Upgrades (`lineage`), Herança, Baú de Relíquias, Event Log, Mundo/Biomas (`world`), 9 Profissões & Curva XP 1..99 (`professions`), Maestria/Pool 10/25/50/95%/Astrologia (`mastery`), Motor Determinístico Idle Offline (`idle`), Equipamentos 8 Slots/Forja/Refino/Encantamentos/Relíquias de Boss (`equipment`), Combate 2.0 (`combat_v2`), Dungeons multi-ondas (`dungeons`), Contratos Slayer (`slayer`), Auto-Farm determinístico (`autofarm`), Quests Formais (`quests`) e Bestiário/Códice de Lore (`bestiary`) | **100% puro**: nunca depende de `twilight-*`, `etheris_discord`, `etheris_framework` ou `etheris_data` |
+| `etheris_core` | Regras puras do Etheris Next: Conta/Linhagem & Upgrades (`lineage`), Herança, Baú de Relíquias, Event Log, Mundo/Biomas (`world`), 9 Profissões & Curva XP 1..99 (`professions`), Maestria/Pool 10/25/50/95%/Astrologia (`mastery`), Motor Determinístico Idle Offline (`idle`), Equipamentos 8 Slots/Forja/Refino/Encantamentos/Relíquias de Boss (`equipment`), Combate 2.0 (`combat_v2`), Dungeons multi-ondas (`dungeons`), Contratos Slayer (`slayer`), Auto-Farm determinístico (`autofarm`), Quests Formais (`quests`), Bestiário/Códice de Lore (`bestiary`) e Simulador de Balanceamento (`balance_sim`) | **100% puro**: nunca depende de `twilight-*`, `etheris_discord`, `etheris_framework` ou `etheris_data` |
 | `etheris_common` | Primitivas compartilhadas (`config::RuntimeConfig`, `Color`, `Attribute`, `Probability`, `Pagination`, `Cache`, `calculate_power_level`, `clear_string`) | Sem regras de interface |
 | `etheris_data` | Dados estáticos do mundo: 144 itens (incluindo 42 equipamentos empilháveis com proteção Slayer, materiais, minérios, ervas, couros, comidas e poções), receitas, 8 armas legadas, 15 regiões (grid 3×5), 2 lojas (`Metrolis`, `SwordTown`), 43 `SkillKind`, 7 personalidades, 6 bosses, 33 PNGs de aparência embutidos | Sem I/O |
-| `etheris_database` | Persistência MongoDB (`AccountModel`, `CharacterModel`, `CooldownModel`), serviços transacionais de Idle (`idle_service`), Equipamentos/Forja/Refino/Relíquias (`equipment_service`), Combate 2.0/Dungeons/Slayer/Auto-Farm (`combat_v2_service`), Quests/Lore/Migração de tags (`quest_service`), caches LRU e repositórios | Depende do core/data, sem `twilight_gateway` |
+| `etheris_database` | Persistência MongoDB multi-processo sem cache em memória (`AccountModel`, `CharacterModel`, `CooldownModel` com `version` CAS, `apply_refill` parcial atômico e TTL de cooldowns), serviços transacionais (`idle_service`, `equipment_service`, `combat_v2_service`, `quest_service`), índices e repositórios | Depende do core/data, sem `twilight_gateway` |
 | `etheris_util` | Composição de retrato pixel-art 512×512 (`rayon` + `cached`), aparência aleatória e fórmulas de cura/éter | Sem estado global |
 | `etheris_rpg` | Engine tática atual: `Battle`, `BattleController`, `Fighter`, 3 `Brain`s de IA, 43 skills, Triângulo de Estilos, Barreira, Anomalias de ciclo, Bênçãos de Éter, Bestiário/Slayer/Quests pós-batalha, bônus/mitigação de equipamentos e passivos de Relíquias, eventos formais de exploração (todos os 6 bosses alcançáveis), 54+ inimigos, finishers e loja | Engine de batalha/eventos em turnos |
 | `etheris_discord` | Builders de embed/botões, parser de `Emoji` e traits sobre Twilight | Adaptador Discord |
@@ -59,6 +59,12 @@ cargo fmt --all -- --check
 cargo check --workspace --all-targets
 cargo test --workspace
 cargo clippy --workspace --all-targets
+
+# Testes de integração contra MongoDB real
+MONGO_TEST_URI=mongodb://127.0.0.1:27017 cargo test -p etheris_database --test mongo_integration -- --nocapture
+
+# Relatório headless de balanceamento
+cargo run -p etheris_core --example balance_report
 ```
 
 ---

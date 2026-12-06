@@ -77,30 +77,33 @@ async fn main() -> anyhow::Result<()> {
                 }
             };
 
-            for mut character in characters {
+            for character in characters {
                 let user_id = Id::new(character.user_id.parse::<u64>().unwrap_or(12345678));
-
-                character.last_refill = DatabaseDateTime::now();
-                if character.stats.vitality.value < 1 {
-                    if let Err(err) = db.characters().save(character.clone()).await {
-                        tracing::warn!(character_id = %character.id, error = %err, "Failed to save refill timestamp for dead character");
-                    }
-                    continue;
-                }
-
-                character.stats.resistance.value = character.stats.resistance.max;
-                character.stats.vitality.value = character.stats.vitality.max;
-                character.stats.ether.value = character.stats.ether.max;
-                if character.action_points < character.max_action_points {
-                    character.action_points = character.max_action_points;
-                    if character.settings.is_notifications_enabled {
-                        if let Err(err) = send_notification(&client_clone, user_id).await {
-                            tracing::warn!(user_id = %user_id, error = %err, "Failed to send AP refill DM notification");
+                match db
+                    .characters()
+                    .apply_refill(&character, DatabaseDateTime::now())
+                    .await
+                {
+                    Ok(outcome) => {
+                        if outcome.action_points_refilled
+                            && character.settings.is_notifications_enabled
+                        {
+                            if let Err(err) = send_notification(&client_clone, user_id).await {
+                                tracing::warn!(
+                                    user_id = %user_id,
+                                    error = %err,
+                                    "Failed to send AP refill DM notification"
+                                );
+                            }
                         }
                     }
-                }
-                if let Err(err) = db.characters().save(character.clone()).await {
-                    tracing::warn!(character_id = %character.id, error = %err, "Failed to save refilled character");
+                    Err(err) => {
+                        tracing::warn!(
+                            character_id = %character.id,
+                            error = %err,
+                            "Failed to apply atomic refill for character"
+                        );
+                    }
                 }
             }
         }

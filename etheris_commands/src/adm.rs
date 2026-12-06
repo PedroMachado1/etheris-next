@@ -179,10 +179,12 @@ pub async fn adm(
         Command::ResetCache(id) => {
             let character = parse_character!(id.clone().unwrap_or(author.id.to_string()))
                 .context("character not found")?;
-            ctx.db().characters().remove_from_cache(&character);
             ctx.reply(Response::new_user_reply(
                 &author,
-                format!("você resetou o cache de {} com sucesso.", character.name),
+                format!(
+                    "o cache em memória foi desativado na arquitetura multi-processo; leituras de {} já vêm direto do MongoDB.",
+                    character.name
+                ),
             ))
             .await?;
         }

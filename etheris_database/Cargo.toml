@@ -21,3 +21,6 @@ rand = { workspace = true }
 tokio-stream = { workspace = true }
 tracing = { workspace = true }
 mongodb = "2.8"
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "time"] }

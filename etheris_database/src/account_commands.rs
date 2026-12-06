@@ -1,15 +1,13 @@
 use bson::doc;
-use etheris_common::Cache;
 use etheris_core::{record_character_death, DeathInheritanceReport, FallenCharacterSummary};
 use mongodb::Collection;
-use once_cell::sync::Lazy;
 
 use crate::{
-    account_model::AccountModel, character_model::CharacterModel, common::query_by_id,
+    account_model::AccountModel,
+    character_model::CharacterModel,
+    common::{query_by_id, ConcurrencyConflictError},
     EtherisDatabase,
 };
-
-static CACHE_USER_ID: Lazy<Cache<String, AccountModel>> = Lazy::new(|| Cache::new(1000));
 
 #[allow(unused)]
 pub struct AccountCommands {
@@ -23,20 +21,11 @@ impl AccountCommands {
     }
 
     pub async fn get_by_user(&self, user_id: &str) -> anyhow::Result<Option<AccountModel>> {
-        if let Some(cached) = CACHE_USER_ID.get_cloned(&user_id.to_string()) {
-            return Ok(Some(cached));
-        }
-
-        let Some(model) = self
+        let model = self
             .collection
             .find_one(doc! { "user_id": user_id }, None)
-            .await?
-        else {
-            return Ok(None);
-        };
-
-        CACHE_USER_ID.insert(user_id.to_string(), model.clone());
-        Ok(Some(model))
+            .await?;
+        Ok(model)
     }
 
     pub async fn get_or_create_by_user(&self, user_id: &str) -> anyhow::Result<AccountModel> {
@@ -46,10 +35,7 @@ impl AccountCommands {
 
         let created = AccountModel::new(user_id.to_string());
         match self.collection.insert_one(created.clone(), None).await {
-            Ok(_) => {
-                CACHE_USER_ID.insert(user_id.to_string(), created.clone());
-                Ok(created)
-            }
+            Ok(_) => Ok(created),
             Err(err) => {
                 if let Some(existing) = self.get_by_user(user_id).await? {
                     Ok(existing)
@@ -62,11 +48,43 @@ impl AccountCommands {
 
     pub async fn save(&self, mut account: AccountModel) -> anyhow::Result<()> {
         account.user_id = account.state.user_id.clone();
-        CACHE_USER_ID.remove(&account.user_id);
+        account.version = account.version.saturating_add(1);
         self.collection
             .replace_one(query_by_id(account.id), &account, None)
             .await?;
-        CACHE_USER_ID.insert(account.user_id.clone(), account);
+        Ok(())
+    }
+
+    pub async fn save_checked(&self, account: &mut AccountModel) -> anyhow::Result<()> {
+        let expected = account.version;
+        let mut next = account.clone();
+        next.user_id = next.state.user_id.clone();
+        next.version = expected.saturating_add(1);
+
+        let expected_bson = bson::to_bson(&expected)?;
+        let filter = if expected == 0 {
+            doc! {
+                "_id": next.id,
+                "$or": [
+                    { "version": expected_bson },
+                    { "version": { "$exists": false } }
+                ]
+            }
+        } else {
+            doc! { "_id": next.id, "version": expected_bson }
+        };
+
+        let result = self.collection.replace_one(filter, &next, None).await?;
+        if result.matched_count == 0 {
+            return Err(ConcurrencyConflictError {
+                entity: "account",
+                id: next.id.to_hex(),
+                expected_version: expected,
+            }
+            .into());
+        }
+
+        *account = next;
         Ok(())
     }
 
@@ -75,7 +93,6 @@ impl AccountCommands {
         character: &CharacterModel,
         cause: String,
     ) -> anyhow::Result<DeathInheritanceReport> {
-        let mut account = self.get_or_create_by_user(&character.user_id).await?;
         let unlocked_recipes: Vec<String> = character
             .inventory
             .iter()
@@ -103,11 +120,25 @@ impl AccountCommands {
             points_awarded: 0,
         };
 
-        let report = record_character_death(&mut account.state, summary, &unlocked_recipes);
-        if !report.already_recorded {
-            self.save(account).await?;
+        for attempt in 0..5 {
+            let mut account = self.get_or_create_by_user(&character.user_id).await?;
+            let report =
+                record_character_death(&mut account.state, summary.clone(), &unlocked_recipes);
+            if report.already_recorded {
+                return Ok(report);
+            }
+
+            match self.save_checked(&mut account).await {
+                Ok(()) => return Ok(report),
+                Err(err)
+                    if attempt < 4 && err.downcast_ref::<ConcurrencyConflictError>().is_some() =>
+                {
+                    continue;
+                }
+                Err(err) => return Err(err),
+            }
         }
 
-        Ok(report)
+        unreachable!("loop returns on success, idempotent hit, or final attempt")
     }
 }

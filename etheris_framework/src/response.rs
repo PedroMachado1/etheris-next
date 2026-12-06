@@ -175,3 +175,44 @@ impl From<&str> for Response {
         Self::from_string(value.to_string())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_response_builders_and_emoji_prefixes() {
+        let resp = Response::from_string("mensagem base")
+            .add_string_content(" extra")
+            .add_emoji_prefix("⚔️")
+            .add_emoji_prefix("🔥")
+            .add_emoji_suffix("✨")
+            .set_ephemeral();
+
+        assert_eq!(
+            resp.content.as_deref(),
+            Some("⚔️ **🔥 |** mensagem base extra ✨")
+        );
+        assert_eq!(resp.flags, Some(MessageFlags::EPHEMERAL));
+
+        let data = InteractionResponseData::from(resp.clone());
+        assert_eq!(data.content.as_deref(), resp.content.as_deref());
+        assert_eq!(data.flags, Some(MessageFlags::EPHEMERAL));
+
+        let json_bytes = resp.to_json();
+        let parsed: serde_json::Value = serde_json::from_slice(&json_bytes).unwrap();
+        assert_eq!(
+            parsed["content"].as_str(),
+            Some("⚔️ **🔥 |** mensagem base extra ✨")
+        );
+    }
+
+    #[test]
+    fn test_response_error_and_success_helpers() {
+        let err = Response::from_string("falha").error_response();
+        assert_eq!(err.content.as_deref(), Some(":x: **|** falha"));
+
+        let ok = Response::from_string("feito").success_response();
+        assert_eq!(ok.content.as_deref(), Some("✅ **|** feito"));
+    }
+}

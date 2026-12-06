@@ -1,7 +1,28 @@
+use std::fmt;
+
 use bson::{doc, oid::ObjectId, Document};
 use chrono::TimeZone;
 use etheris_data::ItemValues;
 use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConcurrencyConflictError {
+    pub entity: &'static str,
+    pub id: String,
+    pub expected_version: u64,
+}
+
+impl fmt::Display for ConcurrencyConflictError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "concurrency conflict on {} {} (expected version {})",
+            self.entity, self.id, self.expected_version
+        )
+    }
+}
+
+impl std::error::Error for ConcurrencyConflictError {}
 
 pub fn query_by_id(id: ObjectId) -> Document {
     doc! {

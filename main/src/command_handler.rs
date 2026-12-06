@@ -63,6 +63,24 @@ pub async fn execute_command(
         options,
     );
     let author = ctx.author().await?;
+    let Ok(_user_lock) = tokio::time::timeout(
+        std::time::Duration::from_millis(1500),
+        client.lock_user(author.id),
+    )
+    .await
+    else {
+        ctx.reply(
+            Response::new_user_reply(
+                &author,
+                "aguarde a conclusão do seu comando anterior antes de usar outro!",
+            )
+            .add_emoji_prefix(emojis::ERROR)
+            .set_ephemeral(),
+        )
+        .await?;
+        return Ok(());
+    };
+
     let command = COMMANDS
         .get(&command_key)
         .ok_or(anyhow::anyhow!("Command not found"))?;

@@ -19,10 +19,10 @@ Bot de **RPG textual para Discord em português** escrito em **Rust (Edition 202
 
 | Crate | Responsabilidade |
 |---|---|
-| `etheris_core` | Núcleo **100% puro** em Rust (sem dependências de Discord/Twilight): `account`, `lineage` (+ upgrades), `event_log`, `world`, `professions`, `mastery`, `idle`, `equipment`, `combat_v2`, `dungeons`, `slayer`, `autofarm`, `quests` e `bestiary` |
+| `etheris_core` | Núcleo **100% puro** em Rust (sem dependências de Discord/Twilight): `account`, `lineage` (+ upgrades), `event_log`, `world`, `professions`, `mastery`, `idle`, `equipment`, `combat_v2`, `dungeons`, `slayer`, `autofarm`, `quests`, `bestiary` e `balance_sim` |
 | `etheris_common` | Primitivas compartilhadas (`Color`, `Attribute`, `Probability`, `Pagination`, `Cache`, cálculo de Power Level, `RuntimeConfig`) |
 | `etheris_data` | Catálogo estático: 144 itens, receitas, 8 armas legadas, 15 regiões (grid 3×5), 2 lojas, 43 habilidades, personalidades, 6 bosses e 33 PNGs de aparência embutidos |
-| `etheris_database` | Persistência MongoDB (`accounts`, `characters`, `cooldowns`), serviços transacionais (`idle_service`, `equipment_service`, `combat_v2_service`, `quest_service`), índices e caches LRU |
+| `etheris_database` | Persistência MongoDB multi-processo (`accounts`, `characters`, `cooldowns` com CAS `version`, `apply_refill` atômico e índices único/TTL), serviços transacionais (`idle_service`, `equipment_service`, `combat_v2_service`, `quest_service`) e repositórios |
 | `etheris_util` | Composição/tintura de retratos pixel-art 512×512 e fórmulas matemáticas auxiliares |
 | `etheris_rpg` | Engine de combate tático 2.0, IAs (`Simple`, `Insane`, `Boss`), 43 skills, eventos formais de exploração (todos os 6 bosses alcançáveis), 54+ inimigos e loja |
 | `etheris_discord` | Builders e helpers sobre `twilight-* 0.15.4` |
@@ -41,6 +41,7 @@ Bot de **RPG textual para Discord em português** escrito em **Rust (Edition 202
 - [x] **Fase 3 — Combate 2.0, Dungeons, Slayer & Auto-Farm:** 3 estilos (`Melee`/`Ranged`/`Ether`) com triângulo, Barreira/Anomalias, Bênçãos de Éter (`/bencaos`), Dungeons em ondas (`/dungeon`), Contratos Slayer (`/slayer`) e Auto-Farm seguro pós-1ª vitória manual (`/autofarm`).
 - [x] **Fase 4 — Quests Formais, Bestiário & Conteúdo Final:** sistema formal de missões (`/quests`), migração de tags legadas, integração de todos os bosses (`Ethria`, `Microlord Diabolius`, `Macrolord Vastorrant`), Bestiário completo com Códice de Lore (`/bestiario`), upgrades de Linhagem e balanceamento final.
 - [x] **Frente 1 — Prontidão para Produção & Rebrand (`Etheris Next`):** configuração via ambiente (`RuntimeConfig`), `tracing`, shutdown gracioso, Docker/Compose e CI.
+- [x] **Frente 3 — Concorrência, Testes de Integração & Simulador de Balanceamento:** remoção de caches estáticos por processo, CAS otimista (`version`), `apply_refill` atômico, lock por usuário, testes contra MongoDB real, cobertura de `etheris_framework`/`etheris_commands` e simulador headless `balance_sim`.
 
 ---
 
@@ -76,6 +77,12 @@ cargo check --workspace --all-targets
 cargo test --workspace
 cargo clippy --workspace --all-targets
 
+# Executar testes de integração contra MongoDB real
+MONGO_TEST_URI=mongodb://127.0.0.1:27017 cargo test -p etheris_database --test mongo_integration -- --nocapture
+
+# Gerar relatório headless de progressão, economia e bosses
+cargo run -p etheris_core --example balance_report
+
 # Iniciar o bot localmente
 cargo run -p main
 
@@ -90,6 +97,7 @@ docker compose up --build
 - [CONTEXT.md](CONTEXT.md) — Mapa de crates, vocabulário de domínio e invariantes arquiteturais.
 - [Especificação da Revitalização (Etheris 2.0)](docs/superpowers/specs/2026-12-05-etheris-2-design.md) — Documento de design base da revitalização.
 - [Especificação da Frente 1 (Ops & Rebrand Etheris Next)](docs/superpowers/specs/2026-12-05-frente-1-ops-rebrand-design.md) — Config por ambiente, `tracing`, shutdown gracioso, Docker e CI.
+- [Especificação da Frente 3 (Qualidade, Concorrência & Simulador)](docs/superpowers/specs/2026-12-05-frente-3-qualidade-concorrencia-simulador-design.md) — Persistência multi-processo, testes MongoDB e simulador headless.
 - [Plano da Fase 0](docs/superpowers/plans/2026-12-05-fase-0-estabilizacao-fundacao.md) — Estabilização & Fundação.
 - [Plano da Fase 1](docs/superpowers/plans/2026-12-05-fase-1-idle-profissoes-maestria.md) — Idle Offline, 9 Profissões & Maestria.
 - [Plano da Fase 2](docs/superpowers/plans/2026-12-05-fase-2-equipamentos-refino-reliquias.md) — Equipamentos 8 Slots, Forja, Refino & Relíquias.

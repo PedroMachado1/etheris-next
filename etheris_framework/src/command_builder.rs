@@ -112,3 +112,52 @@ impl CommandOptionBuilder {
         self.option
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_command_builder_and_option_builder() {
+        let app_id = Id::new(42);
+        let guild_id = Id::new(99);
+        let opt =
+            CommandOptionBuilder::new("nome", "Nome do personagem", CommandOptionType::String)
+                .set_required(true)
+                .set_min_max_length(3, 24)
+                .build();
+
+        let cmd = CommandBuilder::new(app_id, "registrar", "Cria um personagem")
+            .set_guild_id(guild_id)
+            .add_option(CommandOptionBuilder::new(
+                "idade",
+                "Idade inicial",
+                CommandOptionType::Integer,
+            ))
+            .set_options(vec![opt.clone()])
+            .build();
+
+        assert_eq!(cmd.application_id, Some(app_id));
+        assert_eq!(cmd.guild_id, Some(guild_id));
+        assert_eq!(cmd.name, "registrar");
+        assert_eq!(cmd.description, "Cria um personagem");
+        assert_eq!(cmd.kind, CommandType::ChatInput);
+        assert_eq!(cmd.options, vec![opt]);
+        assert_eq!(cmd.options[0].required, Some(true));
+        assert_eq!(cmd.options[0].min_length, Some(3));
+        assert_eq!(cmd.options[0].max_length, Some(24));
+    }
+
+    #[test]
+    fn test_option_builder_nested_options() {
+        let child =
+            CommandOptionBuilder::new("alvo", "Alvo do comando", CommandOptionType::String).build();
+        let sub =
+            CommandOptionBuilder::new("iniciar", "Inicia sessão", CommandOptionType::SubCommand)
+                .set_options(vec![child.clone()])
+                .build();
+
+        assert_eq!(sub.kind, CommandOptionType::SubCommand);
+        assert_eq!(sub.options, Some(vec![child]));
+    }
+}

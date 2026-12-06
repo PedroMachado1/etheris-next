@@ -82,11 +82,26 @@ impl EtherisDatabase {
             .create_index(
                 IndexModel::builder()
                     .keys(doc! { "user_id": 1, "identifier": 1 })
+                    .options(IndexOptions::builder().unique(true).build())
                     .build(),
                 None,
             )
             .await
-            .context("failed to create cooldowns index")?;
+            .context("failed to create cooldowns unique index")?;
+        cooldowns
+            .create_index(
+                IndexModel::builder()
+                    .keys(doc! { "ends_at": 1 })
+                    .options(
+                        IndexOptions::builder()
+                            .expire_after(std::time::Duration::from_secs(0))
+                            .build(),
+                    )
+                    .build(),
+                None,
+            )
+            .await
+            .context("failed to create cooldowns TTL index")?;
 
         // ACCOUNTS INDEXES
         let accounts: Collection<AccountModel> = self.db().collection("accounts");

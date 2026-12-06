@@ -1,6 +1,6 @@
 use bson::{doc, oid::ObjectId, Document};
 use chrono::Duration;
-use mongodb::Collection;
+use mongodb::{options::UpdateOptions, Collection};
 use serde::{Deserialize, Serialize};
 
 use crate::{common::*, EtherisDatabase};
@@ -83,10 +83,11 @@ impl CooldownCommands {
         user_id: String,
         cd_identifier: String,
     ) -> anyhow::Result<Option<CooldownModel>> {
-        self.expire_cooldowns().await?;
+        let now = bson::DateTime::from_chrono(DatabaseDateTime::now().0);
         let query = doc! {
             "user_id": user_id,
-            "identifier": cd_identifier
+            "identifier": cd_identifier,
+            "ends_at": { "$gt": now },
         };
 
         self.get(query).await
@@ -98,11 +99,24 @@ impl CooldownCommands {
         identifier: impl ToString,
         cooldown: chrono::Duration,
     ) -> anyhow::Result<()> {
-        self.expire_cooldowns().await?;
+        let user_id = user_id.to_string();
+        let identifier = identifier.to_string();
+        let ends_at = DatabaseDateTime(DatabaseDateTime::now().0 + cooldown);
+
         self.collection
-            .insert_one(
-                CooldownModel::new(user_id.to_string(), identifier.to_string(), cooldown),
-                None,
+            .update_one(
+                doc! { "user_id": &user_id, "identifier": &identifier },
+                doc! {
+                    "$set": {
+                        "user_id": &user_id,
+                        "identifier": &identifier,
+                        "ends_at": bson::to_bson(&ends_at)?,
+                    },
+                    "$setOnInsert": {
+                        "_id": ObjectId::new(),
+                    }
+                },
+                UpdateOptions::builder().upsert(true).build(),
             )
             .await?;
 

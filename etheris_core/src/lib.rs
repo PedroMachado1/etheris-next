@@ -1,5 +1,6 @@
 pub mod account;
 pub mod autofarm;
+pub mod balance_sim;
 pub mod bestiary;
 pub mod combat_v2;
 pub mod dungeons;
@@ -15,6 +16,7 @@ pub mod world;
 
 pub use account::*;
 pub use autofarm::*;
+pub use balance_sim::*;
 pub use bestiary::*;
 pub use combat_v2::*;
 pub use dungeons::*;

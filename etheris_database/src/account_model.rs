@@ -8,6 +8,8 @@ pub struct AccountModel {
     pub id: ObjectId,
     pub user_id: String,
     pub state: AccountState,
+    #[serde(default)]
+    pub version: u64,
 }
 
 impl AccountModel {
@@ -16,6 +18,7 @@ impl AccountModel {
             id: ObjectId::new(),
             user_id: user_id.clone(),
             state: AccountState::new(user_id),
+            version: 0,
         }
     }
 }
