@@ -344,3 +344,164 @@ async fn integration_rankings_exclude_dead_and_cross_instance_sees_writes() {
 
     teardown_test_db(&bot_db).await;
 }
+
+#[tokio::test]
+async fn integration_reset_all_action_points_only_refills_alive_characters_below_max() {
+    let Some(db) = setup_test_db("reset_all_ap").await else {
+        return;
+    };
+
+    let mut depleted = db
+        .characters()
+        .register_character(
+            Id::new(6001),
+            None,
+            1,
+            vec![],
+            0,
+            "DepletedHero".into(),
+            vec![],
+            vec![],
+        )
+        .await
+        .unwrap();
+    depleted.action_points = 2;
+    db.characters().save(depleted.clone()).await.unwrap();
+    let depleted_version_before = db
+        .characters()
+        .get_by_id(depleted.id)
+        .await
+        .unwrap()
+        .unwrap()
+        .version;
+
+    // Newly registered character starts with bonus AP (30 > 10); must not be downgraded.
+    let bonus = db
+        .characters()
+        .register_character(
+            Id::new(6002),
+            None,
+            1,
+            vec![],
+            0,
+            "BonusHero".into(),
+            vec![],
+            vec![],
+        )
+        .await
+        .unwrap();
+
+    let mut full = db
+        .characters()
+        .register_character(
+            Id::new(6003),
+            None,
+            1,
+            vec![],
+            0,
+            "FullHero".into(),
+            vec![],
+            vec![],
+        )
+        .await
+        .unwrap();
+    full.action_points = full.max_action_points;
+    db.characters().save(full.clone()).await.unwrap();
+    let full_version_before = db
+        .characters()
+        .get_by_id(full.id)
+        .await
+        .unwrap()
+        .unwrap()
+        .version;
+
+    let mut zero_vitality = db
+        .characters()
+        .register_character(
+            Id::new(6004),
+            None,
+            1,
+            vec![],
+            0,
+            "ZeroVitHero".into(),
+            vec![],
+            vec![],
+        )
+        .await
+        .unwrap();
+    zero_vitality.action_points = 1;
+    zero_vitality.stats.vitality.value = 0;
+    db.characters().save(zero_vitality.clone()).await.unwrap();
+
+    let mut dead = db
+        .characters()
+        .register_character(
+            Id::new(6005),
+            None,
+            1,
+            vec![],
+            0,
+            "DeadHero".into(),
+            vec![],
+            vec![],
+        )
+        .await
+        .unwrap();
+    dead.action_points = 1;
+    dead.alive = false;
+    db.characters().save(dead.clone()).await.unwrap();
+
+    let modified = db.characters().reset_all_action_points().await.unwrap();
+    assert_eq!(modified, 1);
+
+    let depleted_after = db
+        .characters()
+        .get_by_id(depleted.id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        depleted_after.action_points,
+        depleted_after.max_action_points
+    );
+    assert_eq!(depleted_after.version, depleted_version_before + 1);
+
+    let bonus_after = db.characters().get_by_id(bonus.id).await.unwrap().unwrap();
+    assert_eq!(bonus_after.action_points, 30);
+
+    let full_after = db.characters().get_by_id(full.id).await.unwrap().unwrap();
+    assert_eq!(full_after.action_points, full_after.max_action_points);
+    assert_eq!(full_after.version, full_version_before);
+
+    let zero_vit_after = db
+        .characters()
+        .get_by_id(zero_vitality.id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(zero_vit_after.action_points, 1);
+
+    let dead_after = db.characters().get_by_id(dead.id).await.unwrap().unwrap();
+    assert_eq!(dead_after.action_points, 1);
+
+    // Test targeted reset on a single character
+    let mut target = db.characters().get_by_id(full.id).await.unwrap().unwrap();
+    target.action_points = 0;
+    db.characters().save(target.clone()).await.unwrap();
+
+    assert!(db
+        .characters()
+        .reset_character_action_points(target.id)
+        .await
+        .unwrap());
+    assert!(!db
+        .characters()
+        .reset_character_action_points(target.id)
+        .await
+        .unwrap());
+
+    let target_after = db.characters().get_by_id(target.id).await.unwrap().unwrap();
+    assert_eq!(target_after.action_points, target_after.max_action_points);
+
+    teardown_test_db(&db).await;
+}

@@ -158,6 +158,22 @@ impl CharacterCommands {
         })
     }
 
+    pub async fn reset_all_action_points(&self) -> anyhow::Result<u64> {
+        let result = self
+            .collection
+            .update_many(reset_ap_filter(None), reset_ap_update_pipeline(), None)
+            .await?;
+        Ok(result.modified_count)
+    }
+
+    pub async fn reset_character_action_points(&self, id: ObjectId) -> anyhow::Result<bool> {
+        let result = self
+            .collection
+            .update_one(reset_ap_filter(Some(id)), reset_ap_update_pipeline(), None)
+            .await?;
+        Ok(result.modified_count > 0)
+    }
+
     async fn get(&self, query: Document) -> anyhow::Result<Option<CharacterModel>> {
         let model = self.collection.find_one(query, None).await?;
         Ok(model)
@@ -302,5 +318,65 @@ impl CharacterCommands {
         self.collection.insert_one(character.clone(), None).await?;
 
         Ok(character)
+    }
+}
+
+fn reset_ap_filter(character_id: Option<ObjectId>) -> Document {
+    let mut filter = doc! {
+        "alive": true,
+        "stats.vitality.value": { "$gt": 0 },
+        "$expr": { "$lt": ["$action_points", "$max_action_points"] },
+    };
+    if let Some(id) = character_id {
+        filter.insert("_id", id);
+    }
+    filter
+}
+
+fn reset_ap_update_pipeline() -> Vec<Document> {
+    vec![doc! {
+        "$set": {
+            "action_points": "$max_action_points",
+            "version": { "$add": [{ "$ifNull": ["$version", 0_i64] }, 1_i64] },
+        }
+    }]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reset_ap_filter_requires_alive_vitality_and_ap_below_max() {
+        let global_filter = reset_ap_filter(None);
+        assert_eq!(global_filter.get_bool("alive"), Ok(true));
+        assert_eq!(
+            global_filter.get_document("stats.vitality.value"),
+            Ok(&doc! { "$gt": 0 })
+        );
+        assert_eq!(
+            global_filter.get_document("$expr"),
+            Ok(&doc! { "$lt": ["$action_points", "$max_action_points"] })
+        );
+        assert!(!global_filter.contains_key("_id"));
+
+        let id = ObjectId::new();
+        let targeted_filter = reset_ap_filter(Some(id));
+        assert_eq!(targeted_filter.get_object_id("_id"), Ok(id));
+        assert_eq!(targeted_filter.get_bool("alive"), Ok(true));
+    }
+
+    #[test]
+    fn reset_ap_update_pipeline_sets_action_points_and_increments_version() {
+        let pipeline = reset_ap_update_pipeline();
+        assert_eq!(pipeline.len(), 1);
+        let set_doc = pipeline[0]
+            .get_document("$set")
+            .expect("$set stage should exist");
+        assert_eq!(set_doc.get_str("action_points"), Ok("$max_action_points"));
+        assert_eq!(
+            set_doc.get_document("version"),
+            Ok(&doc! { "$add": [{ "$ifNull": ["$version", 0_i64] }, 1_i64] })
+        );
     }
 }

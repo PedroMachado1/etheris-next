@@ -11,11 +11,12 @@ use crate::prelude::*;
 
 type IdString = String;
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Command {
     Help,
     ResetCache(Option<IdString>),
     ResetCooldowns(Option<IdString>),
+    ResetAp(Option<IdString>),
     Reskin(IdString),
     AddOrbs(IdString, i32),
     RemoveOrbs(IdString, i32),
@@ -31,6 +32,7 @@ impl Command {
         "help",
         "reset cache [id]",
         "reset cooldowns [id]",
+        "reset ap [all|id]",
         "reskin <id>",
         "add orbs <id> [quantity]",
         "remove orbs <id> [quantity]",
@@ -42,7 +44,7 @@ impl Command {
     ];
 
     pub fn parse(input: &str) -> Option<Command> {
-        let mut splitted = input.split(' ');
+        let mut splitted = input.trim().split(' ');
 
         let command = splitted.next()?.to_lowercase();
 
@@ -60,6 +62,21 @@ impl Command {
                     "cooldowns" | "cd" => {
                         let id = splitted.next().map(str::to_owned);
                         Some(Command::ResetCooldowns(id))
+                    }
+                    "ap" => {
+                        let target = splitted
+                            .next()
+                            .map(str::trim)
+                            .filter(|s| !s.is_empty())
+                            .and_then(|s| {
+                                if s.eq_ignore_ascii_case("all") || s.eq_ignore_ascii_case("todos")
+                                {
+                                    None
+                                } else {
+                                    Some(s.to_owned())
+                                }
+                            });
+                        Some(Command::ResetAp(target))
                     }
                     _ => None,
                 }
@@ -111,7 +128,7 @@ impl Command {
 
 #[command("Comando restrito.")]
 #[name("adm")]
-#[character_required(true)]
+#[character_required(false)]
 pub async fn adm(
     mut ctx: CommandContext,
     #[rename("comando")]
@@ -119,7 +136,7 @@ pub async fn adm(
     command: String,
 ) -> anyhow::Result<()> {
     let author = ctx.author().await?;
-    if author.id.get() != 518830049949122571 {
+    if !config::is_admin(author.id.get()) {
         ctx.reply(
             Response::new_user_reply(&author, "você não tem permissão para usar esse comando!")
                 .add_emoji_prefix(emojis::ERROR),
@@ -209,6 +226,39 @@ pub async fn adm(
             ))
             .await?;
         }
+        Command::ResetAp(target) => match target {
+            None => {
+                let modified = ctx.db().characters().reset_all_action_points().await?;
+                ctx.reply(Response::new_user_reply(
+                    &author,
+                    format!(
+                        "você resetou o AP de **{modified}** personagem(ns) vivo(s) com sucesso."
+                    ),
+                ))
+                .await?;
+            }
+            Some(id) => {
+                let character = parse_character!(id).context("character not found")?;
+                let modified = ctx
+                    .db()
+                    .characters()
+                    .reset_character_action_points(character.id)
+                    .await?;
+                let message = if modified {
+                    format!(
+                        "você resetou o AP de **{}** para **{}/{}** com sucesso.",
+                        character.name, character.max_action_points, character.max_action_points
+                    )
+                } else {
+                    format!(
+                        "o AP de **{}** já está cheio (**{}/{}**) ou o personagem não está elegível para recarga.",
+                        character.name, character.action_points, character.max_action_points
+                    )
+                };
+                ctx.reply(Response::new_user_reply(&author, message))
+                    .await?;
+            }
+        },
         Command::Reskin(id) => {
             let mut character = parse_character!(id).context("character not found")?;
             character.appearance = generate_random_character_appearance();
@@ -306,4 +356,40 @@ pub async fn adm(
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Command;
+
+    #[test]
+    fn parse_reset_ap_variants() {
+        assert_eq!(Command::parse("reset ap"), Some(Command::ResetAp(None)));
+        assert_eq!(Command::parse("reset ap all"), Some(Command::ResetAp(None)));
+        assert_eq!(
+            Command::parse("reset ap TODOS"),
+            Some(Command::ResetAp(None))
+        );
+        assert_eq!(Command::parse("reset ap   "), Some(Command::ResetAp(None)));
+        assert_eq!(
+            Command::parse("reset ap self"),
+            Some(Command::ResetAp(Some("self".to_string())))
+        );
+        assert_eq!(
+            Command::parse("reset ap 283733395165413376"),
+            Some(Command::ResetAp(Some("283733395165413376".to_string())))
+        );
+    }
+
+    #[test]
+    fn parse_reset_cooldowns_still_works() {
+        assert_eq!(
+            Command::parse("reset cooldowns"),
+            Some(Command::ResetCooldowns(None))
+        );
+        assert_eq!(
+            Command::parse("reset cd 123"),
+            Some(Command::ResetCooldowns(Some("123".to_string())))
+        );
+    }
 }

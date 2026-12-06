@@ -83,6 +83,7 @@ Veja [`.env.example`](file:///home/ubuntu/etheris-next/.env.example):
 - `DATABASE_URI`: string de conexão MongoDB (obrigatória).
 - `DATABASE_NAME`: sobrescreve o nome padrão do banco (`etheris_next_debug` ou `etheris_next_release`).
 - `BOT_ID`: ID do bot usado para ignorar composição de avatar do próprio bot (padrão `1195306808860999680`).
+- `ADMIN_IDS`: lista opcional de Discord User IDs de administradores separados por vírgula (padrão `283733395165413376`).
 - `DEBUG_GUILD_ID`: ID numérico da guilda de debug para registro rápido de comandos quando `ETHERIS_DEBUG=true`.
 - `RUST_LOG`: filtro do `tracing-subscriber` (padrão `info` em release, `info,etheris=debug,main=debug` em debug).
 
