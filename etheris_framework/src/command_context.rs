@@ -247,19 +247,30 @@ impl CommandContext {
     ) -> anyhow::Result<()> {
         let response = response.into();
         if is_initial_reply {
-            if self
-                .update_interaction_reply(response.clone())
-                .await
-                .is_ok()
-            {
-                return Ok(());
+            match self.update_interaction_reply(response.clone()).await {
+                Ok(_) => return Ok(()),
+                Err(err) => {
+                    tracing::debug!(
+                        error = %err,
+                        message_id = %message.id,
+                        "update_interaction_reply failed, falling back to update_specific_message"
+                    );
+                }
             }
-        } else if self
-            .update_followup_message(message.id, response.clone())
-            .await
-            .is_ok()
-        {
-            return Ok(());
+        } else {
+            match self
+                .update_followup_message(message.id, response.clone())
+                .await
+            {
+                Ok(_) => return Ok(()),
+                Err(err) => {
+                    tracing::debug!(
+                        error = %err,
+                        message_id = %message.id,
+                        "update_followup_message failed, falling back to update_specific_message"
+                    );
+                }
+            }
         }
 
         self.update_specific_message(message, response).await

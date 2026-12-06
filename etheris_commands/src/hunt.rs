@@ -783,8 +783,9 @@ async fn run_hunt_session(
                     .map(|e| e.name.clone())
                     .unwrap_or_else(|| "Inimigo".to_string());
 
-                let result = encounter::run_encounter_battle(
+                let result = encounter::run_encounter_battle_on_message(
                     &mut ctx,
+                    Some(panel_msg.clone()),
                     author.clone(),
                     &character,
                     current_enemies.clone(),

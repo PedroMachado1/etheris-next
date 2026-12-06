@@ -474,8 +474,10 @@ impl EventController {
         Ok(Some(guard))
     }
 
-    async fn freeze_panel_for_subflow(&mut self) -> anyhow::Result<()> {
+    async fn freeze_panel_for_subflow(&mut self) -> anyhow::Result<Option<Message>> {
+        let mut panel_msg = None;
         if let Some((mut click_ctx, buttons, chosen_id)) = self.pending_click_ctx.take() {
+            panel_msg = click_ctx.interaction.message.clone();
             let disabled_buttons = buttons
                 .into_iter()
                 .map(|b| {
@@ -499,7 +501,7 @@ impl EventController {
 
         self.active_click_lock.take();
         self.panel_needs_resend = true;
-        Ok(())
+        Ok(panel_msg)
     }
 
     async fn deliver_session_response(
@@ -1220,9 +1222,11 @@ impl EventController {
                     })
                     .collect::<Vec<_>>();
 
-                if self.session_mode {
-                    self.freeze_panel_for_subflow().await?;
-                }
+                let frozen_panel = if self.session_mode {
+                    self.freeze_panel_for_subflow().await?
+                } else {
+                    None
+                };
 
                 let result = if battle.prompt {
                     encounter::prompt_encounter(
@@ -1234,8 +1238,9 @@ impl EventController {
                     .await?
                 } else {
                     Some(
-                        encounter::run_encounter_battle(
+                        encounter::run_encounter_battle_on_message(
                             &mut self.ctx,
+                            frozen_panel,
                             self.user.clone(),
                             &character,
                             enemies_fighter_data,
@@ -1725,7 +1730,7 @@ impl EventController {
             }
             ConsequenceKind::Shop { name, items } => {
                 if self.session_mode {
-                    self.freeze_panel_for_subflow().await?;
+                    let _ = self.freeze_panel_for_subflow().await?;
                 }
                 let shop = Shop::new(name.clone(), None, items);
                 shop.prompt(self.user.clone(), &mut self.ctx).await?;
@@ -2004,9 +2009,11 @@ impl EventController {
             return Ok(());
         };
 
-        if self.session_mode {
-            self.freeze_panel_for_subflow().await?;
-        }
+        let frozen_panel = if self.session_mode {
+            self.freeze_panel_for_subflow().await?
+        } else {
+            None
+        };
 
         let enemy_name = enemy.name.to_string();
         let mut enemies = vec![enemy.clone()];
@@ -2037,8 +2044,9 @@ impl EventController {
             encounter::prompt_encounter(&mut self.ctx, self.user.clone(), enemies, vec![]).await?
         } else {
             Some(
-                encounter::run_encounter_battle(
+                encounter::run_encounter_battle_on_message(
                     &mut self.ctx,
+                    frozen_panel,
                     self.user.clone(),
                     &character,
                     enemies,

@@ -86,17 +86,7 @@ pub async fn select_input<T: Identifiable + Clone>(
         .add_string_content(format!("<@{user_id}>"))
         .set_components(make_multiple_rows(buttons.clone()));
 
-    let message = if let Some(message) = api.controller.last_message.clone() {
-        api.ctx()
-            .update_specific_message(&message, response)
-            .await
-            .unwrap();
-        message
-    } else {
-        let message = api.ctx().send(response).await.unwrap();
-        api.controller.last_message = Some(message.clone());
-        message
-    };
+    let message = api.controller.upsert_battle_message(response).await?;
 
     let mut ctx = api.ctx().clone();
     let Ok(collected) =
@@ -125,6 +115,7 @@ pub async fn select_input<T: Identifiable + Clone>(
 
     ctx.update_message(Response::default().set_components(make_multiple_rows(buttons)))
         .await?;
+    api.controller.set_panel_ctx(ctx, true);
 
     let action = inputs
         .into_iter()
@@ -189,17 +180,7 @@ pub async fn select_ally(api: &mut BattleApi<'_>) -> anyhow::Result<Option<Fight
         .add_string_content(format!("<@{user_id}>"))
         .set_components(make_multiple_rows(buttons.clone()));
 
-    let message = if let Some(message) = api.controller.last_message.clone() {
-        api.ctx()
-            .update_specific_message(&message, response)
-            .await
-            .ok();
-        message
-    } else {
-        let message = api.ctx().send(response).await?;
-        api.controller.last_message = Some(message.clone());
-        message
-    };
+    let message = api.controller.upsert_battle_message(response).await?;
 
     let mut ctx = api.ctx().clone();
     let Ok(collected) =
@@ -228,6 +209,7 @@ pub async fn select_ally(api: &mut BattleApi<'_>) -> anyhow::Result<Option<Fight
 
     ctx.update_message(Response::default().set_components(make_multiple_rows(buttons)))
         .await?;
+    api.controller.set_panel_ctx(ctx, true);
 
     let fighter_index = FighterIndex(data.custom_id.parse::<usize>().unwrap_or(fighter.index.0));
     Ok(Some(api.battle().get_fighter(fighter_index).clone()))
@@ -245,7 +227,14 @@ pub async fn input_number(
         }
     };
 
-    let m = api.ctx().send(response).await?;
+    let mut prompt_response = response.into().remove_all_components();
+    if prompt_response.embeds.is_none() {
+        prompt_response = prompt_response.remove_all_embeds();
+    }
+    let m = api
+        .controller
+        .upsert_battle_message(prompt_response)
+        .await?;
 
     let Some(message) = api
         .ctx()
@@ -270,18 +259,6 @@ pub async fn input_number(
     };
 
     let number = message.content.trim().parse::<f64>()?;
-
-    if let Some(last_message) = api.controller.last_message.clone() {
-        api.controller
-            .ctx
-            .client
-            .http
-            .delete_message(last_message.channel_id, last_message.id)
-            .await
-            .ok();
-
-        api.controller.last_message = None;
-    }
 
     Ok(number)
 }

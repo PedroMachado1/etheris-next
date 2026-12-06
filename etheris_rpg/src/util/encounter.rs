@@ -1,7 +1,11 @@
 use etheris_common::Color;
 use etheris_data::{emojis, items::get_item_by_weapon};
 use etheris_database::character_model::CharacterModel;
-use etheris_discord::{bold, twilight_model::user::User, EmbedBuilder};
+use etheris_discord::{
+    bold,
+    twilight_model::{channel::Message, user::User},
+    EmbedBuilder,
+};
 use etheris_framework::*;
 
 use crate::{
@@ -156,6 +160,17 @@ pub async fn run_encounter_battle(
     enemies: Vec<FighterData>,
     allies: Vec<FighterData>,
 ) -> anyhow::Result<BattleResult> {
+    run_encounter_battle_on_message(ctx, None, user, character, enemies, allies).await
+}
+
+pub async fn run_encounter_battle_on_message(
+    ctx: &mut CommandContext,
+    panel_message: Option<Message>,
+    user: User,
+    character: &CharacterModel,
+    enemies: Vec<FighterData>,
+    allies: Vec<FighterData>,
+) -> anyhow::Result<BattleResult> {
     let mut fighters = enemies;
     fighters.insert(
         0,
@@ -175,6 +190,9 @@ pub async fn run_encounter_battle(
     )?;
 
     let mut controller = BattleController::new(battle, ctx.clone());
+    if let Some(msg) = panel_message {
+        controller = controller.with_panel_message(msg, true);
+    }
     let result = controller.run().await?;
     *ctx = controller.ctx;
     Ok(result)
@@ -212,7 +230,9 @@ pub async fn prompt_encounter(
         return Ok(None);
     }
 
+    let confirm_msg = ctx.interaction.message.clone();
     Ok(Some(
-        run_encounter_battle(ctx, user, &character, enemies, allies).await?,
+        run_encounter_battle_on_message(ctx, confirm_msg, user, &character, enemies, allies)
+            .await?,
     ))
 }

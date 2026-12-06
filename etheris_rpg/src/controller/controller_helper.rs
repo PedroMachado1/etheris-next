@@ -2,11 +2,10 @@ use std::ops::Mul;
 
 use crate::*;
 use common::*;
-use etheris_common::Probability;
+use etheris_common::{Color, Probability};
 use etheris_core::BattleAnomaly;
 use etheris_data::emojis;
 use etheris_discord::EmbedField;
-use etheris_framework::Response;
 
 fn melt_ice(melt_power: i32, api: &mut BattleApi<'_>) {
     if let Some(effect) = api.fighter().get_effect(EffectKind::Frozen) {
@@ -354,16 +353,14 @@ pub async fn should_risk_life(
             api.target_index = fighter.target;
 
             brain.dynamic_brain.lock().await.should_risk_life(api).await
-        } else if let Some(user) = &fighter.user {
-            controller.ctx.helper()
-                .create_confirmation(user.id, true, Response::new_user_reply(
-                    user,
-                    if settings.casual {
-                        "sua resistência chegou a zero! Quer apostar sua vida na batalha? (Essa é uma batalha CASUAL. Seu personagem não vai morrer de verdade)"
-                    } else {
-                        "sua resistência chegou a zero! Isso significa que seu personagem está perto do nocaute. Você deseja continuar lutando e apostar sua vida nessa batalha?\nSe não aceitar, você perderá por nocaute. Se aceitar, você continuará lutando mas perderá **vitalidade** ao invés de resistência. Se a vitalidade zerar seu personagem morre pra sempre."
-                    },
-                ))
+        } else if let Some(user) = fighter.user.clone() {
+            let prompt_text = if settings.casual {
+                "sua resistência chegou a zero! Quer apostar sua vida na batalha? (Essa é uma batalha CASUAL. Seu personagem não vai morrer de verdade)"
+            } else {
+                "sua resistência chegou a zero! Isso significa que seu personagem está perto do nocaute. Você deseja continuar lutando e apostar sua vida nessa batalha?\nSe não aceitar, você perderá por nocaute. Se aceitar, você continuará lutando mas perderá **vitalidade** ao invés de resistência. Se a vitalidade zerar seu personagem morre pra sempre."
+            };
+            controller
+                .prompt_battle_confirmation(&user, "⚠️ Arriscar a Vida?", prompt_text, Color::RED)
                 .await?
         } else {
             false

@@ -110,6 +110,7 @@ pub async fn get_change_team_input(
         Response::from(embed.clone()).set_components(make_multiple_rows(buttons.clone())),
     )
     .await?;
+    controller.set_panel_ctx(ctx.clone(), true);
 
     let Ok(collected) =
         input_util::await_component_allowing_intruders(message.id, &mut ctx, controller).await
@@ -138,6 +139,7 @@ pub async fn get_change_team_input(
 
     ctx.update_message(Response::from(embed.clone()).set_components(make_multiple_rows(buttons)))
         .await?;
+    controller.set_panel_ctx(ctx, true);
 
     tokio::time::sleep(Duration::from_millis(100)).await;
 
@@ -165,12 +167,17 @@ pub async fn get_change_team_input(
         let fighter = controller.battle.get_fighter(fighter).clone();
 
         if let Some(user) = fighter.user.clone() {
-            let confirmation = ctx.helper()
-                .create_confirmation(
-                    user.id, true,
-                    Response::new_user_reply(
-                        &user, format!("**{}**, do time **{}**, quer entrar no seu time. Você autoriza?\nMembros do mesmo time podem vencer a batalha unidos!", 
-                        current_fighter.name, current_fighter.team))).await?;
+            let confirmation = controller
+                .prompt_battle_confirmation(
+                    &user,
+                    "Solicitação de Time",
+                    format!(
+                        "**{}**, do time **{}**, quer entrar no seu time. Você autoriza?\nMembros do mesmo time podem vencer a batalha unidos!",
+                        current_fighter.name, current_fighter.team
+                    ),
+                    Color::LIGHT_CYAN,
+                )
+                .await?;
             if !confirmation {
                 fighter_that_disallowed = Some(fighter);
                 break;
@@ -287,6 +294,7 @@ pub async fn get_change_target_input(
         Response::from(embed.clone()).set_components(make_multiple_rows(buttons.clone())),
     )
     .await?;
+    controller.set_panel_ctx(ctx.clone(), true);
 
     let Ok(collected) =
         input_util::await_component_allowing_intruders(message.id, &mut ctx, controller).await
@@ -315,6 +323,7 @@ pub async fn get_change_target_input(
 
     ctx.update_message(Response::from(embed.clone()).set_components(make_multiple_rows(buttons)))
         .await?;
+    controller.set_panel_ctx(ctx, true);
 
     tokio::time::sleep(Duration::from_millis(100)).await;
 

@@ -110,7 +110,11 @@ pub async fn battle(
         vec![character_fighter, opponent_fighter],
     )?;
 
+    let panel_msg = ctx.interaction.message.clone();
     let mut controller = BattleController::new(battle, ctx);
+    if let Some(msg) = panel_msg {
+        controller = controller.with_panel_message(msg, true);
+    }
     controller.run().await?;
 
     Ok(())

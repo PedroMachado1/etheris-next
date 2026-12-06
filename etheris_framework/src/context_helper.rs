@@ -80,12 +80,19 @@ impl<'a> CommandContextHelper<'a> {
             .await?;
 
         if delete_after_interaction {
-            self.ctx
-                .client
-                .http
-                .delete_message(message.channel_id, message.id)
-                .await
-                .ok();
+            if let Err(err) = component_context.delete_reply_message().await {
+                tracing::debug!(
+                    error = %err,
+                    message_id = %message.id,
+                    "delete_reply_message failed, falling back to channel delete_message"
+                );
+                self.ctx
+                    .client
+                    .http
+                    .delete_message(message.channel_id, message.id)
+                    .await
+                    .ok();
+            }
         } else {
             *self.ctx = component_context;
         }

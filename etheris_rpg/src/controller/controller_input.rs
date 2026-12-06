@@ -91,33 +91,7 @@ pub async fn get_input(controller: &mut BattleController) -> anyhow::Result<Batt
         .add_string_content(format!("<@{}>", current_fighter_user_id))
         .set_components(rows);
 
-    if let Some(last_message) = &controller.last_message {
-        if controller.battle.turn_counter % 6 == 0 {
-            controller
-                .ctx
-                .client
-                .http
-                .delete_message(last_message.channel_id, last_message.id)
-                .await
-                .ok();
-            controller.last_message = None;
-        }
-    }
-
-    let message = match &controller.last_message {
-        Some(message) => {
-            controller
-                .ctx
-                .update_specific_message(message, response.clone())
-                .await?;
-            message.clone()
-        }
-        None => {
-            let message = controller.ctx.send(response.clone()).await?;
-            controller.last_message = Some(message.clone());
-            message
-        }
-    };
+    let message = controller.upsert_battle_message(response.clone()).await?;
 
     let mut ctx = controller.ctx.clone();
     let Ok(collected) =
@@ -148,6 +122,7 @@ pub async fn get_input(controller: &mut BattleController) -> anyhow::Result<Batt
             | BattleInputKind::Actions
     ) {
         ctx.update_message(response).await?;
+        controller.set_panel_ctx(ctx, true);
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
 
@@ -236,6 +211,7 @@ pub async fn get_skill_input(
         Response::from(embed.clone()).set_components(make_multiple_rows(buttons.clone())),
     )
     .await?;
+    controller.set_panel_ctx(ctx.clone(), true);
 
     let Ok(collected) =
         input_util::await_component_allowing_intruders(message.id, &mut ctx, controller).await
@@ -264,6 +240,7 @@ pub async fn get_skill_input(
 
     ctx.update_message(Response::from(embed.clone()).set_components(make_multiple_rows(buttons)))
         .await?;
+    controller.set_panel_ctx(ctx, true);
 
     tokio::time::sleep(Duration::from_millis(100)).await;
 
@@ -338,6 +315,7 @@ pub async fn get_finisher_input(
         Response::from(embed.clone()).set_components(make_multiple_rows(buttons.clone())),
     )
     .await?;
+    controller.set_panel_ctx(ctx.clone(), true);
 
     let Ok(collected) =
         input_util::await_component_allowing_intruders(message.id, &mut ctx, controller).await
@@ -366,6 +344,7 @@ pub async fn get_finisher_input(
 
     ctx.update_message(Response::from(embed.clone()).set_components(make_multiple_rows(buttons)))
         .await?;
+    controller.set_panel_ctx(ctx, true);
 
     tokio::time::sleep(Duration::from_millis(100)).await;
 
@@ -435,6 +414,7 @@ pub async fn get_item_input(
         Response::from(embed.clone()).set_components(make_multiple_rows(buttons.clone())),
     )
     .await?;
+    controller.set_panel_ctx(ctx.clone(), true);
 
     let Ok(collected) =
         input_util::await_component_allowing_intruders(message.id, &mut ctx, controller).await
@@ -463,6 +443,7 @@ pub async fn get_item_input(
 
     ctx.update_message(Response::from(embed.clone()).set_components(make_multiple_rows(buttons)))
         .await?;
+    controller.set_panel_ctx(ctx, true);
 
     tokio::time::sleep(Duration::from_millis(100)).await;
 
@@ -542,6 +523,7 @@ pub async fn get_action_input(
             .set_components(vec![ActionRowBuilder::new().add_buttons(buttons.clone())]),
     )
     .await?;
+    controller.set_panel_ctx(ctx.clone(), true);
 
     let Ok(collected) =
         input_util::await_component_allowing_intruders(message.id, &mut ctx, controller).await
@@ -571,6 +553,7 @@ pub async fn get_action_input(
         Response::from(embed).set_components(vec![ActionRowBuilder::new().add_buttons(buttons)]),
     )
     .await?;
+    controller.set_panel_ctx(ctx, true);
 
     tokio::time::sleep(Duration::from_millis(100)).await;
 

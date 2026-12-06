@@ -392,7 +392,9 @@ pub async fn dungeon(
         )?;
         battle.add_anomaly(dungeon_def.anomaly);
 
-        let result = BattleController::new(battle, ctx.clone()).run().await?;
+        let mut controller = BattleController::new(battle, ctx.clone());
+        let result = controller.run().await?;
+        ctx = controller.ctx;
         let won = result
             .winners
             .iter()
@@ -593,12 +595,14 @@ pub async fn dungeon(
                 .add_footer_text("Escolha avançar, descansar uma vez antes da próxima onda ou pausar.")
         };
 
+        let mut is_initial_reply = !ctx.already_replied;
         let msg = ctx
             .send(
                 Response::from(make_checkpoint_embed(&fresh_char, &checkpoint_note))
                     .set_components(build_checkpoint_rows(rest_used, false)),
             )
             .await?;
+        let mut panel_owner_ctx = ctx.clone();
 
         let should_continue_outer = loop {
             let Ok(Some(collected)) = ctx
@@ -612,16 +616,18 @@ pub async fn dungeon(
                 )
                 .await
             else {
-                ctx.update_specific_message(
-                    &msg,
-                    Response::from(make_checkpoint_embed(
-                        &fresh_char,
-                        "⏸️ **Expedição pausada por tempo esgotado.** Retome com `/dungeon acao:avancar`.",
-                    ))
-                    .set_components(build_checkpoint_rows(rest_used, true)),
-                )
-                .await
-                .ok();
+                panel_owner_ctx
+                    .update_panel_message(
+                        &msg,
+                        is_initial_reply,
+                        Response::from(make_checkpoint_embed(
+                            &fresh_char,
+                            "⏸️ **Expedição pausada por tempo esgotado.** Retome com `/dungeon acao:avancar`.",
+                        ))
+                        .set_components(build_checkpoint_rows(rest_used, true)),
+                    )
+                    .await
+                    .ok();
                 break false;
             };
 
@@ -640,6 +646,7 @@ pub async fn dungeon(
                         )
                         .await
                         .ok();
+                    ctx = int_ctx;
                     break true;
                 }
                 "dungeon_rest" => {
@@ -674,6 +681,9 @@ pub async fn dungeon(
                         )
                         .await
                         .ok();
+                    ctx = int_ctx.clone();
+                    panel_owner_ctx = int_ctx;
+                    is_initial_reply = true;
                 }
                 _ => {
                     int_ctx

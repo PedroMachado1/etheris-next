@@ -62,7 +62,11 @@ pub async fn meditate(mut ctx: CommandContext) -> anyhow::Result<()> {
         vec![fighter, inner_shadow],
     )?;
 
+    let panel_msg = ctx.interaction.message.clone();
     let mut controller = BattleController::new(battle, ctx);
+    if let Some(msg) = panel_msg {
+        controller = controller.with_panel_message(msg, true);
+    }
     let result = controller.run().await?;
     let mut ctx = controller.ctx.clone();
 

@@ -22,8 +22,12 @@ use etheris_database::{
 };
 use etheris_discord::{
     twilight_model::{
-        channel::{message::component::ButtonStyle, *},
+        channel::{
+            message::{component::ButtonStyle, ReactionType},
+            *,
+        },
         id::{marker::UserMarker, Id},
+        user::User,
     },
     *,
 };
@@ -53,6 +57,8 @@ pub struct BattleController {
     pub current_turn_history: TurnHistory,
     pub newly_defeated_bosses: Vec<(Id<UserMarker>, BossKind)>,
 
+    panel_ctx: Option<CommandContext>,
+    panel_is_initial_reply: bool,
     should_reinput: bool,
 }
 
@@ -65,8 +71,116 @@ impl BattleController {
             last_interaction: None,
             current_turn_history: TurnHistory::default(),
             newly_defeated_bosses: Vec::new(),
+            panel_ctx: None,
+            panel_is_initial_reply: false,
             should_reinput: false,
         }
+    }
+
+    pub fn with_panel_message(mut self, message: Message, is_initial_reply: bool) -> Self {
+        self.panel_ctx = Some(self.ctx.clone());
+        self.panel_is_initial_reply = is_initial_reply;
+        self.last_message = Some(message);
+        self
+    }
+
+    pub fn set_panel_ctx(&mut self, ctx: CommandContext, is_initial_reply: bool) {
+        self.panel_ctx = Some(ctx.clone());
+        self.panel_is_initial_reply = is_initial_reply;
+        if should_replace_author_ctx(self.ctx.author_id(), ctx.author_id()) {
+            self.ctx = ctx;
+        }
+    }
+
+    pub async fn upsert_battle_message(&mut self, response: Response) -> anyhow::Result<Message> {
+        if let Some(message) = self.last_message.clone() {
+            let edit_result = self
+                .panel_ctx
+                .as_ref()
+                .unwrap_or(&self.ctx)
+                .update_panel_message(&message, self.panel_is_initial_reply, response.clone())
+                .await;
+
+            match edit_result {
+                Ok(()) => return Ok(message),
+                Err(err) => {
+                    tracing::warn!(
+                        error = %err,
+                        message_id = %message.id,
+                        "Failed to update battle card in place, sending replacement message"
+                    );
+                }
+            }
+        }
+
+        if let Some(mut send_ctx) = self.panel_ctx.take() {
+            let is_initial_reply = !send_ctx.already_replied;
+            let message = send_ctx.send(response).await?;
+            self.last_message = Some(message.clone());
+            self.set_panel_ctx(send_ctx, is_initial_reply);
+            return Ok(message);
+        }
+
+        let is_initial_reply = !self.ctx.already_replied;
+        let message = self.ctx.send(response).await?;
+        self.last_message = Some(message.clone());
+        self.panel_ctx = Some(self.ctx.clone());
+        self.panel_is_initial_reply = is_initial_reply;
+        Ok(message)
+    }
+
+    pub async fn prompt_battle_confirmation(
+        &mut self,
+        user: &User,
+        title: impl Into<String>,
+        description: impl Into<String>,
+        color: Color,
+    ) -> anyhow::Result<bool> {
+        let user_id = user.id;
+        let (response, buttons) =
+            build_battle_confirmation_response(user, title, description, color);
+        let message = self.upsert_battle_message(response.clone()).await?;
+
+        let Ok(Some(component)) = self
+            .ctx
+            .watcher
+            .await_single_component(
+                message.id,
+                move |interaction| interaction.author_id() == Some(user_id),
+                WatcherOptions {
+                    timeout: Duration::from_secs(30),
+                },
+            )
+            .await
+        else {
+            return Ok(false);
+        };
+
+        self.last_interaction = Some(component.clone());
+        let data = component.parse_message_component_data()?;
+        let mut click_ctx = CommandContext::from_with_interaction(&self.ctx, Box::new(component));
+
+        let disabled_buttons = buttons
+            .into_iter()
+            .map(|button| {
+                if button.data.custom_id.as_ref() == Some(&data.custom_id) {
+                    button.set_style(ButtonStyle::Success)
+                } else {
+                    button.set_style(ButtonStyle::Secondary)
+                }
+                .set_disabled(true)
+            })
+            .collect();
+
+        click_ctx
+            .update_message(
+                response
+                    .set_components(vec![ActionRowBuilder::new().add_buttons(disabled_buttons)]),
+            )
+            .await?;
+        self.set_panel_ctx(click_ctx, true);
+
+        Ok(data.custom_id == "yes")
     }
 
     pub async fn send_full_history(
@@ -164,7 +278,7 @@ impl BattleController {
             match self.turn().await {
                 Ok(()) => (),
                 Err(e) => {
-                    eprintln!("battle_controller::run Error: {}", e);
+                    tracing::warn!(error = %e, turn_errors, "battle_controller::run turn failed");
                     // Error tolerancy of 10
                     if turn_errors < 10 {
                         turn_errors += 1;
@@ -492,10 +606,8 @@ impl BattleController {
         let history_button = ButtonBuilder::new()
             .set_label("Ver Histórico")
             .set_custom_id("show_history");
-        let row = ActionRowBuilder::new().add_button(history_button.clone());
         let message = self
-            .ctx
-            .send(Response::from(embed).set_components(vec![row]))
+            .upsert_battle_message(build_finish_battle_response(embed, history_button.clone()))
             .await?;
 
         let allowed_users = self
@@ -545,6 +657,7 @@ impl BattleController {
                     ))
                     .await?;
 
+                controller.ctx = temp_ctx;
                 controller.send_full_history(allowed_users).await?;
                 Ok(())
             });
@@ -595,18 +708,12 @@ impl BattleController {
     }
 
     pub async fn update_turn_history_message(&mut self) -> anyhow::Result<()> {
-        let response = Response::from(self.create_turn_embed()).remove_all_components();
-
-        if let Some(message) = &self.last_message {
-            self.ctx.update_specific_message(message, response).await?;
-            tokio::time::sleep(Duration::from_secs(
-                2 + (self.current_turn_history.messages.len() as u64).saturating_sub(2),
-            ))
-            .await;
-        } else {
-            let message = self.ctx.send(response).await?;
-            self.last_message = Some(message);
-        }
+        let response = build_turn_history_response(self.create_turn_embed());
+        self.upsert_battle_message(response).await?;
+        tokio::time::sleep(Duration::from_secs(
+            2 + (self.current_turn_history.messages.len() as u64).saturating_sub(2),
+        ))
+        .await;
 
         Ok(())
     }
@@ -1257,6 +1364,56 @@ impl BattleController {
     }
 }
 
+fn should_replace_author_ctx(current_author: Id<UserMarker>, click_author: Id<UserMarker>) -> bool {
+    current_author == click_author
+}
+
+fn build_turn_history_response(embed: EmbedBuilder) -> Response {
+    Response::from(embed)
+        .clear_content()
+        .remove_all_components()
+}
+
+fn build_finish_battle_response(embed: EmbedBuilder, history_button: ButtonBuilder) -> Response {
+    Response::from(embed)
+        .clear_content()
+        .set_components(vec![ActionRowBuilder::new().add_button(history_button)])
+}
+
+fn build_battle_confirmation_response(
+    user: &User,
+    title: impl Into<String>,
+    description: impl Into<String>,
+    color: Color,
+) -> (Response, Vec<ButtonBuilder>) {
+    let embed = EmbedBuilder::new_common()
+        .set_color(color)
+        .set_author_to_user(user)
+        .set_title(title.into())
+        .set_description(description.into());
+
+    let buttons = vec![
+        ButtonBuilder::new()
+            .set_custom_id("yes")
+            .set_style(ButtonStyle::Success)
+            .set_emoji(ReactionType::Unicode {
+                name: "✔️".into()
+            }),
+        ButtonBuilder::new()
+            .set_custom_id("no")
+            .set_style(ButtonStyle::Danger)
+            .set_emoji(ReactionType::Unicode {
+                name: "✖️".into()
+            }),
+    ];
+
+    let response = Response::from(embed)
+        .add_string_content(user.mention())
+        .set_components(vec![ActionRowBuilder::new().add_buttons(buttons.clone())]);
+
+    (response, buttons)
+}
+
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub(crate) enum CrystalBattleEffect {
     Invigorating,
@@ -1278,6 +1435,29 @@ fn rewards_is_zero(orbs: i64, xp: u32, items: &[crate::data::RewardItem]) -> boo
 #[cfg(test)]
 mod tests {
     use super::*;
+    use etheris_discord::twilight_model::channel::message::Component;
+
+    fn dummy_user(id: u64) -> etheris_discord::twilight_model::user::User {
+        etheris_discord::twilight_model::user::User {
+            accent_color: None,
+            avatar: None,
+            avatar_decoration: None,
+            banner: None,
+            bot: false,
+            discriminator: 0,
+            email: None,
+            flags: None,
+            global_name: Some("Tester".to_string()),
+            id: Id::new(id),
+            locale: None,
+            mfa_enabled: None,
+            name: "tester".to_string(),
+            premium_type: None,
+            public_flags: None,
+            system: None,
+            verified: None,
+        }
+    }
 
     #[test]
     fn test_crystal_identifier_matching() {
@@ -1290,5 +1470,51 @@ mod tests {
             Some(CrystalBattleEffect::Intelligence)
         );
         assert_eq!(resolve_crystal_battle_effect("Cristal Revigorante"), None);
+    }
+
+    #[test]
+    fn test_battle_card_response_builders_and_author_guard() {
+        let turn_resp =
+            build_turn_history_response(EmbedBuilder::new_common().set_description("turno"));
+        assert_eq!(turn_resp.content.as_deref(), Some(""));
+        assert_eq!(turn_resp.components, Some(vec![]));
+        assert_eq!(turn_resp.embeds.as_ref().map(|e| e.len()), Some(1));
+
+        let history_btn = ButtonBuilder::new()
+            .set_label("Ver Histórico")
+            .set_custom_id("show_history");
+        let finish_resp =
+            build_finish_battle_response(EmbedBuilder::new_common().set_title("Fim"), history_btn);
+        assert_eq!(finish_resp.content.as_deref(), Some(""));
+        assert_eq!(finish_resp.embeds.as_ref().map(|e| e.len()), Some(1));
+        let components = finish_resp
+            .components
+            .as_ref()
+            .expect("components expected");
+        assert_eq!(components.len(), 1);
+        match &components[0] {
+            Component::ActionRow(row) => {
+                assert_eq!(row.components.len(), 1);
+                match &row.components[0] {
+                    Component::Button(btn) => {
+                        assert_eq!(btn.custom_id.as_deref(), Some("show_history"));
+                    }
+                    other => panic!("Expected button component, got {other:?}"),
+                }
+            }
+            other => panic!("Expected action row component, got {other:?}"),
+        }
+
+        let user = dummy_user(12345);
+        let (confirm_resp, confirm_buttons) =
+            build_battle_confirmation_response(&user, "Confirmar", "Tem certeza?", Color::RED);
+        assert_eq!(confirm_resp.content.as_deref(), Some("<@12345>"));
+        assert_eq!(confirm_resp.embeds.as_ref().map(|e| e.len()), Some(1));
+        assert_eq!(confirm_buttons.len(), 2);
+        assert_eq!(confirm_buttons[0].data.custom_id.as_deref(), Some("yes"));
+        assert_eq!(confirm_buttons[1].data.custom_id.as_deref(), Some("no"));
+
+        assert!(should_replace_author_ctx(Id::new(10), Id::new(10)));
+        assert!(!should_replace_author_ctx(Id::new(10), Id::new(20)));
     }
 }

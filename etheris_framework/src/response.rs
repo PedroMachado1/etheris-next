@@ -59,6 +59,20 @@ impl Response {
         }
     }
 
+    pub fn clear_content(self) -> Response {
+        Response {
+            content: Some(String::new()),
+            ..self
+        }
+    }
+
+    pub fn remove_all_embeds(self) -> Response {
+        Response {
+            embeds: Some(vec![]),
+            ..self
+        }
+    }
+
     pub fn remove_all_attachments(self) -> Response {
         Response {
             attachments: Some(vec![]),
@@ -214,5 +228,21 @@ mod tests {
 
         let ok = Response::from_string("feito").success_response();
         assert_eq!(ok.content.as_deref(), Some("✅ **|** feito"));
+    }
+
+    #[test]
+    fn test_response_clear_content_and_remove_all_embeds() {
+        let resp = Response::from_string("antigo")
+            .add_embed(EmbedBuilder::new_common().set_description("card"))
+            .clear_content()
+            .remove_all_embeds();
+
+        assert_eq!(resp.content.as_deref(), Some(""));
+        assert_eq!(resp.embeds.as_ref().map(|e| e.len()), Some(0));
+
+        let json_bytes = resp.to_json();
+        let parsed: serde_json::Value = serde_json::from_slice(&json_bytes).unwrap();
+        assert_eq!(parsed["content"].as_str(), Some(""));
+        assert_eq!(parsed["embeds"].as_array().map(|a| a.len()), Some(0));
     }
 }
