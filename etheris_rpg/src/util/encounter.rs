@@ -1,5 +1,6 @@
 use etheris_common::Color;
 use etheris_data::{emojis, items::get_item_by_weapon};
+use etheris_database::character_model::CharacterModel;
 use etheris_discord::{bold, twilight_model::user::User, EmbedBuilder};
 use etheris_framework::*;
 
@@ -8,21 +9,11 @@ use crate::{
     BattleResult, BattleSettings, Fighter, FighterData,
 };
 
-pub async fn prompt_encounter(
-    ctx: &mut CommandContext,
-    user: User,
-    enemies: Vec<FighterData>,
-    allies: Vec<FighterData>,
-) -> anyhow::Result<Option<BattleResult>> {
-    let Some(character) = ctx
-        .db()
-        .characters()
-        .get_by_user(&user.id.to_string())
-        .await?
-    else {
-        return Ok(Default::default());
-    };
-
+pub fn build_encounter_embed(
+    user: &User,
+    character: &CharacterModel,
+    enemies: &[FighterData],
+) -> EmbedBuilder {
     let reward = enemies
         .iter()
         .fold(Reward::default(), |acc, x| acc.add(x.drop.clone()));
@@ -155,25 +146,20 @@ pub async fn prompt_encounter(
         );
     }
 
-    let confirmation = ctx
-        .helper()
-        .create_confirmation(
-            user.id,
-            false,
-            Response::new_user_reply(&user, "você quer entrar em uma batalha?")
-                .add_embed(embed)
-                .add_emoji_prefix("⚔️"),
-        )
-        .await?;
+    embed
+}
 
-    if !confirmation {
-        return Ok(None);
-    }
-
+pub async fn run_encounter_battle(
+    ctx: &mut CommandContext,
+    user: User,
+    character: &CharacterModel,
+    enemies: Vec<FighterData>,
+    allies: Vec<FighterData>,
+) -> anyhow::Result<BattleResult> {
     let mut fighters = enemies;
     fighters.insert(
         0,
-        FighterData::new_from_character(0, &character, user, Default::default()),
+        FighterData::new_from_character(0, character, user, Default::default()),
     );
     fighters.extend_from_slice(&allies);
 
@@ -189,5 +175,44 @@ pub async fn prompt_encounter(
     )?;
 
     let mut controller = BattleController::new(battle, ctx.clone());
-    Ok(Some(controller.run().await?))
+    let result = controller.run().await?;
+    *ctx = controller.ctx;
+    Ok(result)
+}
+
+pub async fn prompt_encounter(
+    ctx: &mut CommandContext,
+    user: User,
+    enemies: Vec<FighterData>,
+    allies: Vec<FighterData>,
+) -> anyhow::Result<Option<BattleResult>> {
+    let Some(character) = ctx
+        .db()
+        .characters()
+        .get_by_user(&user.id.to_string())
+        .await?
+    else {
+        return Ok(Default::default());
+    };
+
+    let embed = build_encounter_embed(&user, &character, &enemies);
+
+    let confirmation = ctx
+        .helper()
+        .create_confirmation(
+            user.id,
+            false,
+            Response::new_user_reply(&user, "você quer entrar em uma batalha?")
+                .add_embed(embed)
+                .add_emoji_prefix("⚔️"),
+        )
+        .await?;
+
+    if !confirmation {
+        return Ok(None);
+    }
+
+    Ok(Some(
+        run_encounter_battle(ctx, user, &character, enemies, allies).await?,
+    ))
 }

@@ -1,34 +1,173 @@
-use std::time::Duration;
+use etheris_discord::twilight_model::{
+    channel::{message::component::ButtonStyle, Message},
+    user::User,
+};
+use etheris_framework::{util::make_multiple_rows, watcher::WatcherOptions};
 
-use etheris_discord::twilight_model::channel::message::component::ButtonStyle;
-use etheris_framework::watcher::WatcherOptions;
+use crate::{
+    prelude::*,
+    util::{
+        acquire_component_action_lock, has_enabled_button, truncate_chars, try_acquire_session,
+        SESSION_INACTIVITY_TIMEOUT,
+    },
+};
 
-use crate::prelude::*;
+const END_TRAVEL_ID: &str = "__end_travel";
+const TRAVEL_AP_COST: u32 = 5;
 
-#[command("Viaje para outra região em Etheris!")]
-#[name("viajar")]
-#[character_required(true)]
-pub async fn travel(mut ctx: CommandContext) -> anyhow::Result<()> {
-    let author = ctx.author().await?;
-    let character = parse_user_character!(ctx, author);
-    let origin_region = character.region;
-    let visited_regions = character.visited_regions.clone();
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TravelEndReason {
+    UserEnded,
+    OutOfActionPoints,
+    NotEnoughOrbs,
+    CharacterDied,
+    InactivityTimeout,
+}
 
-    let character_image = character.create_image_bufer().unwrap_or_default();
-    let attachment = DiscordAttachment::from_bytes("image.png".to_owned(), character_image, 1);
+impl TravelEndReason {
+    fn label(self) -> &'static str {
+        match self {
+            Self::UserEnded => "Encerrada pelo jogador",
+            Self::OutOfActionPoints => "Pontos de Ação insuficientes para continuar",
+            Self::NotEnoughOrbs => "Orbs insuficientes para os próximos destinos",
+            Self::CharacterDied => "Personagem morreu",
+            Self::InactivityTimeout => "Tempo esgotado por inatividade",
+        }
+    }
 
+    fn color(self) -> Color {
+        match self {
+            Self::UserEnded => Color::ORANGE,
+            Self::OutOfActionPoints | Self::NotEnoughOrbs => Color::YELLOW,
+            Self::CharacterDied => Color::RED,
+            Self::InactivityTimeout => Color::LIGHT_RED,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TravelSessionSummary {
+    pub origin: world::regions::WorldRegion,
+    pub destinations: Vec<world::regions::WorldRegion>,
+    pub orbs_spent: i64,
+    pub ap_spent: u32,
+}
+
+impl TravelSessionSummary {
+    pub fn new(origin: world::regions::WorldRegion) -> Self {
+        Self {
+            origin,
+            destinations: Vec::new(),
+            orbs_spent: 0,
+            ap_spent: 0,
+        }
+    }
+
+    pub fn record_leg(&mut self, destination: world::regions::WorldRegion, price: i64) {
+        self.destinations.push(destination);
+        self.orbs_spent += price;
+        self.ap_spent += TRAVEL_AP_COST;
+    }
+
+    pub fn format_route(&self) -> String {
+        if self.destinations.is_empty() {
+            return format!("{}", self.origin);
+        }
+        let mut parts = vec![format!("{}", self.origin)];
+        for dest in &self.destinations {
+            parts.push(format!("{dest}"));
+        }
+        parts.join(" → ")
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn build_summary_embed(
+        &self,
+        user: &User,
+        character_name: &str,
+        current_region: world::regions::WorldRegion,
+        reason: TravelEndReason,
+        remaining_ap: u32,
+        max_ap: u32,
+        remaining_orbs: i64,
+        final_note: Option<&str>,
+    ) -> EmbedBuilder {
+        let mut lines = Vec::new();
+        if let Some(note) = final_note.filter(|s| !s.trim().is_empty()) {
+            lines.push(note.trim().to_string());
+            lines.push(String::new());
+        }
+        lines.push(format!("**Motivo:** {}", reason.label()));
+        lines.push(format!(
+            "**Localização atual:** {} **{}**",
+            current_region.kind().emoji_str(),
+            current_region
+        ));
+        lines.push(format!(
+            "**Trechos percorridos:** `{}`",
+            self.destinations.len()
+        ));
+        lines.push(format!(
+            "**Rota:** {}",
+            truncate_chars(&self.format_route(), 800)
+        ));
+        lines.push(format!(
+            "**Gastos:** `-{}` AP (`{}/{}` restante) · `-{}` ◎ (`{}` ◎ restante)",
+            self.ap_spent, remaining_ap, max_ap, self.orbs_spent, remaining_orbs
+        ));
+
+        EmbedBuilder::new_common()
+            .set_color(reason.color())
+            .set_author(EmbedAuthor {
+                name: format!("🗺️ Resumo da Viagem — {character_name}"),
+                icon_url: Some(user.avatar_url()),
+            })
+            .set_description(truncate_chars(&lines.join("\n"), 3800))
+            .add_footer_text("Use /viajar para iniciar uma nova viagem")
+    }
+}
+
+fn build_travel_panel(
+    author: &User,
+    character: &CharacterModel,
+    last_note: Option<&str>,
+    summary: &TravelSessionSummary,
+) -> (Response, Vec<world::regions::WorldRegion>, bool) {
     let neighbors = character.region.neighbors();
+    let visited_regions = &character.visited_regions;
 
-    let mut regions = vec![];
+    let mut desc_lines = Vec::new();
+    if let Some(note) = last_note.filter(|s| !s.trim().is_empty()) {
+        desc_lines.push(note.trim().to_string());
+        desc_lines.push(String::new());
+    }
+    desc_lines.push(format!(
+        "📍 **Região atual:** {} **{}**",
+        character.region.kind().emoji_str(),
+        character.region
+    ));
+    desc_lines.push(format!("## Você tem {} ◎ {}", character.orbs, emojis::ORB));
+    if !summary.destinations.is_empty() {
+        desc_lines.push(format!(
+            "🗺️ **Rota:** {} (`-{}` AP · `-{}` ◎)",
+            truncate_chars(&summary.format_route(), 400),
+            summary.ap_spent,
+            summary.orbs_spent
+        ));
+    }
+
+    let mut regions = Vec::new();
     let mut embed = EmbedBuilder::new_common()
         .set_color(Color::ORANGE)
         .set_author(EmbedAuthor {
             name: format!("Viagem de {}", character.name),
             icon_url: Some(author.avatar_url()),
         })
-        .set_thumbnail(format!("attachment://{}", attachment.filename))
-        .set_description(format!("## Você tem {} ◎ {}", character.orbs, emojis::ORB))
-        .add_footer_text("Viajar custa 5 pontos de ação");
+        .set_description(truncate_chars(&desc_lines.join("\n"), 3800))
+        .add_footer_text(format!(
+            "Viajar custa 5 pontos de ação · AP: {}/{} · Expira em 3 min",
+            character.action_points, character.max_action_points
+        ));
 
     macro_rules! add_region {
         ($dir:ident, $dir_name:expr) => {
@@ -59,10 +198,10 @@ pub async fn travel(mut ctx: CommandContext) -> anyhow::Result<()> {
     add_region!(right, "Ao Leste");
     add_region!(down, "Ao Sul");
 
-    let buttons = regions
+    let region_buttons = regions
         .iter()
         .map(|region| {
-            let price = if visited_regions.contains(&region) {
+            let price = if visited_regions.contains(region) {
                 region.data().after_travel_price
             } else {
                 region.data().first_travel_price
@@ -71,269 +210,477 @@ pub async fn travel(mut ctx: CommandContext) -> anyhow::Result<()> {
             ButtonBuilder::new()
                 .set_custom_id(region.to_string())
                 .set_label(region.to_string())
-                .set_disabled(price > character.orbs)
+                .set_disabled(price > character.orbs || character.action_points < TRAVEL_AP_COST)
         })
         .collect::<Vec<_>>();
-    let row = ActionRowBuilder::new().add_buttons(buttons.clone());
 
-    let message = ctx
-        .send(
-            Response::new_user_reply(&author, "escolha para onde você quer viajar:")
-                .add_embed(embed)
-                .set_components(vec![row]),
+    let has_reachable = has_enabled_button(&region_buttons);
+
+    let mut all_buttons = region_buttons;
+    if has_reachable {
+        all_buttons.push(
+            ButtonBuilder::new()
+                .set_custom_id(END_TRAVEL_ID)
+                .set_label("Encerrar Viagem")
+                .set_emoji(Emoji::from_unicode("🚪"))
+                .set_style(ButtonStyle::Danger),
+        );
+    }
+
+    let response = Response::new_user_reply(author, "escolha para onde você quer viajar:")
+        .add_emoji_prefix("🗺️")
+        .add_embed(embed)
+        .set_components(make_multiple_rows(all_buttons));
+
+    (response, regions, has_reachable)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn build_travel_summary_response(
+    user: &User,
+    character_name: &str,
+    current_region: world::regions::WorldRegion,
+    reason: TravelEndReason,
+    remaining_ap: u32,
+    max_ap: u32,
+    remaining_orbs: i64,
+    summary: &TravelSessionSummary,
+    final_note: Option<&str>,
+) -> Response {
+    let embed = summary.build_summary_embed(
+        user,
+        character_name,
+        current_region,
+        reason,
+        remaining_ap,
+        max_ap,
+        remaining_orbs,
+        final_note,
+    );
+    Response::new_user_reply(user, "sessão de viagem encerrada!")
+        .add_emoji_prefix("🗺️")
+        .add_embed(embed)
+        .remove_all_components()
+}
+
+#[command("Viaje para outra região em Etheris!")]
+#[name("viajar")]
+#[character_required(true)]
+pub async fn travel(mut ctx: CommandContext) -> anyhow::Result<()> {
+    let author = ctx.author().await?;
+    let Some(session_guard) = try_acquire_session("viajar", author.id) else {
+        ctx.reply(
+            Response::new_user_reply(
+                &author,
+                "você já está com o painel de viagem aberto! Encerre a sessão atual antes de abrir outro.",
+            )
+            .add_emoji_prefix(emojis::ERROR)
+            .set_ephemeral(),
         )
         .await?;
+        return Ok(());
+    };
 
-    if !crate::util::has_enabled_button(&buttons) {
+    let character = parse_user_character!(ctx, author);
+    let summary = TravelSessionSummary::new(character.region);
+    let (panel, regions, has_reachable) = build_travel_panel(&author, &character, None, &summary);
+
+    let panel_msg = ctx.send(panel).await?;
+
+    if !has_reachable {
         return Ok(());
     }
 
-    let message_id = message.id;
+    let origin_region = character.region;
     tokio::spawn(async move {
+        let _session = session_guard;
         if let Err(err) =
-            handle_travel_click(ctx, author, origin_region, regions, buttons, message_id).await
+            run_travel_session(ctx, author, origin_region, regions, panel_msg, summary).await
         {
-            tracing::warn!(error = %err, "Failed to handle travel component interaction");
+            tracing::warn!(error = %err, "Failed to handle travel session");
         }
     });
 
     Ok(())
 }
 
-async fn handle_travel_click(
-    ctx: CommandContext,
+async fn run_travel_session(
+    mut ctx: CommandContext,
     author: User,
-    origin_region: world::regions::WorldRegion,
-    regions: Vec<world::regions::WorldRegion>,
-    buttons: Vec<ButtonBuilder>,
-    message_id: Id<MessageMarker>,
+    mut current_region: world::regions::WorldRegion,
+    mut regions: Vec<world::regions::WorldRegion>,
+    panel_msg: Message,
+    mut summary: TravelSessionSummary,
 ) -> anyhow::Result<()> {
     let author_id = author.id;
-    let Ok(Some(collected)) = ctx
-        .watcher
-        .await_single_component(
-            message_id,
-            move |interaction| interaction.author_id() == Some(author_id),
-            WatcherOptions {
-                timeout: Duration::from_secs(60),
-            },
-        )
-        .await
-    else {
-        return Ok(());
-    };
+    let mut panel_owner_ctx = ctx.clone();
+    let mut is_initial_reply = true;
 
-    let data = collected.parse_message_component_data()?;
-    let mut int_ctx = CommandContext::from_with_interaction(&ctx, Box::new(collected));
-
-    let Some(_user_lock) =
-        crate::util::acquire_component_action_lock(&mut int_ctx, &author, "viajar").await?
-    else {
-        return Ok(());
-    };
-
-    let mut character = parse_user_character!(int_ctx, author);
-    if character.region != origin_region {
-        int_ctx
-            .reply(
-                Response::new_user_reply(
-                    &author,
-                    "você já mudou de região! Use **/viajar** novamente.",
-                )
-                .add_emoji_prefix(emojis::ERROR)
-                .set_ephemeral(),
+    loop {
+        let Ok(Some(collected)) = ctx
+            .watcher
+            .await_single_component(
+                panel_msg.id,
+                move |interaction| interaction.author_id() == Some(author_id),
+                WatcherOptions {
+                    timeout: SESSION_INACTIVITY_TIMEOUT,
+                },
             )
-            .await?;
-        return Ok(());
-    }
-
-    let Some(region) = regions.iter().find(|r| r.to_string() == data.custom_id) else {
-        return Ok(());
-    };
-
-    if character.action_points < 5 {
-        int_ctx
-            .reply(
-                Response::new_user_reply(
-                    &author,
-                    format!(
-                        "você precisa de **5 pontos de ação** para viajar até **{}**!",
-                        region
-                    ),
+            .await
+        else {
+            let (name, region, rem_ap, max_ap, rem_orbs) = if let Ok(Some(ch)) = ctx
+                .db()
+                .characters()
+                .get_by_user(&author_id.to_string())
+                .await
+            {
+                (
+                    ch.name,
+                    ch.region,
+                    ch.action_points,
+                    ch.max_action_points,
+                    ch.orbs,
                 )
-                .add_emoji_prefix(emojis::ERROR)
-                .set_ephemeral(),
-            )
-            .await?;
-        return Ok(());
-    }
-
-    let price = if character.visited_regions.contains(region) {
-        region.data().after_travel_price
-    } else {
-        region.data().first_travel_price
-    };
-
-    if character.orbs < price {
-        int_ctx
-            .reply(
-                Response::new_user_reply(
-                    &author,
-                    format!(
-                        "você precisa de **{} {} orbs ** para viajar até **{}**!",
-                        emojis::ORB,
-                        price,
-                        region
-                    ),
-                )
-                .add_emoji_prefix(emojis::ERROR)
-                .set_ephemeral(),
-            )
-            .await?;
-        return Ok(());
-    }
-
-    let buttons = buttons
-        .into_iter()
-        .map(|b| {
-            let custom_id = b.data.custom_id.clone().unwrap_or_default();
-            b.set_disabled(true)
-                .set_style(if custom_id == data.custom_id {
-                    ButtonStyle::Success
-                } else {
-                    ButtonStyle::Secondary
-                })
-        })
-        .collect::<Vec<_>>();
-
-    int_ctx
-        .update_message(
-            Response::default().set_components(vec![ActionRowBuilder::new().add_buttons(buttons)]),
-        )
-        .await
-        .ok();
-
-    character.action_points -= 5;
-    character.remove_orbs(price);
-
-    let mut travel_idle_note = String::new();
-    if character.active_idle.is_some() {
-        let mut account = int_ctx
-            .db()
-            .accounts()
-            .get_or_create_by_user(&author.id.to_string())
-            .await?;
-        let new_core_region = etheris_database::idle_service::world_region_to_core(*region);
-        let report = etheris_database::idle_service::settle_character_idle(
-            &mut character,
-            &mut account.state,
-            chrono::Utc::now(),
-            etheris_core::IdleSettleMode::RegionChanged {
-                new_region: new_core_region,
-            },
-        )?;
-        int_ctx.db().accounts().save(account).await?;
-
-        match &report.stop_reason {
-            Some(etheris_core::IdleStopReason::BiomeIncompatible { .. }) => {
-                travel_idle_note = format!(
-                    "\n⏳ **Idle encerrado por bioma incompatível** (`{}`): **{} ciclo(s)** resgatados (+{} XP · registrado em `/log`).",
-                    report.action_name,
-                    report.cycles_completed,
-                    report.xp_gained
-                );
-            }
-            Some(etheris_core::IdleStopReason::OutOfResources { missing_item_id }) => {
-                let item_name = items::get_item(missing_item_id)
-                    .map(|i| i.display_name)
-                    .unwrap_or(missing_item_id);
-                travel_idle_note = format!(
-                    "\n⏳ **Idle pausado por falta de {item_name}** (`{}`): **{} ciclo(s)** resgatados (+{} XP).",
-                    report.action_name,
-                    report.cycles_completed,
-                    report.xp_gained
-                );
-            }
-            Some(_) | None => {
-                let city_note = if new_core_region.is_city()
-                    && report.profession.category() == etheris_core::ProfessionCategory::Production
-                {
-                    " (bônus de cidade ativo a partir de agora!)"
-                } else {
-                    ""
-                };
-                if report.cycles_completed > 0 {
-                    travel_idle_note = format!(
-                        "\n⏳ **Idle ({})** auto-resgatado antes da viagem (**{} ciclo(s)**, +{} XP) e continua ativo em **{}**{city_note}.",
-                        report.action_name,
-                        report.cycles_completed,
-                        report.xp_gained,
-                        region
-                    );
-                } else {
-                    travel_idle_note = format!(
-                        "\n⏳ **Idle ({})** continua ativo em **{}**{city_note}.",
-                        report.action_name, region
-                    );
-                }
-            }
-        }
-    }
-
-    character.visited_regions.insert(*region);
-    character.travel_to(*region);
-
-    let mut travel_quest_note = String::new();
-    if !character.quests.active_entries().is_empty() {
-        let mut account = int_ctx
-            .db()
-            .accounts()
-            .get_or_create_by_user(&author.id.to_string())
-            .await?;
-        let updates = etheris_database::quest_service::on_character_region_visited(
-            &mut character,
-            &mut account.state,
-            *region,
-            chrono::Utc::now(),
-        );
-        if !updates.is_empty() {
-            int_ctx.db().accounts().save(account).await?;
-            for upd in updates {
-                if let Some(ref rep) = upd.completed {
-                    travel_quest_note.push_str(&format!(
-                        "\n📜 **Quest concluída:** {} **{}**! (+{} ◎ · +{} XP)",
-                        rep.quest_emoji, rep.quest_title, rep.orbs_awarded, rep.xp_awarded
-                    ));
-                } else {
-                    travel_quest_note.push_str(&format!(
-                        "\n📜 **Quest atualizada:** {} **{}** (etapa `{}`)",
-                        upd.quest_emoji,
-                        upd.quest_title,
-                        upd.new_stage_index + 1
-                    ));
-                }
-            }
-        }
-    }
-
-    int_ctx.db().characters().save(character).await?;
-
-    int_ctx
-        .send(
-            Response::new_user_reply(
+            } else {
+                (author.name.clone(), current_region, 0, 10, 0)
+            };
+            let resp = build_travel_summary_response(
                 &author,
-                format!(
-                    "você viajou até **{}**!{travel_idle_note}{travel_quest_note}",
-                    region
-                ),
-            )
-            .add_emoji_prefix(format!(
-                "{} {}",
-                region.kind().emoji_str(),
-                emojis::SUCCESS
-            )),
-        )
-        .await?;
+                &name,
+                region,
+                TravelEndReason::InactivityTimeout,
+                rem_ap,
+                max_ap,
+                rem_orbs,
+                &summary,
+                None,
+            );
+            panel_owner_ctx
+                .update_panel_message(&panel_msg, is_initial_reply, resp)
+                .await
+                .ok();
+            break;
+        };
+
+        let data = collected.parse_message_component_data()?;
+        let mut int_ctx = CommandContext::from_with_interaction(&ctx, Box::new(collected));
+
+        let Some(click_lock) =
+            acquire_component_action_lock(&mut int_ctx, &author, "viajar").await?
+        else {
+            continue;
+        };
+
+        let Some(mut character) = int_ctx
+            .db()
+            .characters()
+            .get_by_user(&author_id.to_string())
+            .await?
+        else {
+            drop(click_lock);
+            break;
+        };
+
+        if !character.alive || character.check_for_death().is_some() {
+            let resp = build_travel_summary_response(
+                &author,
+                &character.name,
+                character.region,
+                TravelEndReason::CharacterDied,
+                character.action_points,
+                character.max_action_points,
+                character.orbs,
+                &summary,
+                Some("💀 Seu personagem morreu e a viagem foi encerrada."),
+            );
+            int_ctx.update_message(resp).await.ok();
+            drop(click_lock);
+            break;
+        }
+
+        if data.custom_id == END_TRAVEL_ID {
+            let resp = build_travel_summary_response(
+                &author,
+                &character.name,
+                character.region,
+                TravelEndReason::UserEnded,
+                character.action_points,
+                character.max_action_points,
+                character.orbs,
+                &summary,
+                None,
+            );
+            int_ctx.update_message(resp).await.ok();
+            drop(click_lock);
+            break;
+        }
+
+        if character.region != current_region {
+            int_ctx
+                .reply(
+                    Response::new_user_reply(
+                        &author,
+                        "você já mudou de região! Use **/viajar** novamente.",
+                    )
+                    .add_emoji_prefix(emojis::ERROR)
+                    .set_ephemeral(),
+                )
+                .await?;
+            drop(click_lock);
+            break;
+        }
+
+        let Some(region) = regions
+            .iter()
+            .find(|r| r.to_string() == data.custom_id)
+            .copied()
+        else {
+            drop(click_lock);
+            continue;
+        };
+
+        if character.action_points < TRAVEL_AP_COST {
+            let resp = build_travel_summary_response(
+                &author,
+                &character.name,
+                character.region,
+                TravelEndReason::OutOfActionPoints,
+                character.action_points,
+                character.max_action_points,
+                character.orbs,
+                &summary,
+                Some(&format!(
+                    "⚠️ Você precisa de **5 pontos de ação** para viajar até **{region}**!"
+                )),
+            );
+            int_ctx.update_message(resp).await.ok();
+            drop(click_lock);
+            break;
+        }
+
+        let price = if character.visited_regions.contains(&region) {
+            region.data().after_travel_price
+        } else {
+            region.data().first_travel_price
+        };
+
+        if character.orbs < price {
+            int_ctx
+                .reply(
+                    Response::new_user_reply(
+                        &author,
+                        format!(
+                            "você precisa de **{} {} orbs** para viajar até **{}**!",
+                            emojis::ORB,
+                            price,
+                            region
+                        ),
+                    )
+                    .add_emoji_prefix(emojis::ERROR)
+                    .set_ephemeral(),
+                )
+                .await?;
+            drop(click_lock);
+            continue;
+        }
+
+        character.action_points -= TRAVEL_AP_COST;
+        character.remove_orbs(price);
+
+        let mut travel_idle_note = String::new();
+        if character.active_idle.is_some() {
+            let mut account = int_ctx
+                .db()
+                .accounts()
+                .get_or_create_by_user(&author_id.to_string())
+                .await?;
+            let new_core_region = etheris_database::idle_service::world_region_to_core(region);
+            let report = etheris_database::idle_service::settle_character_idle(
+                &mut character,
+                &mut account.state,
+                chrono::Utc::now(),
+                etheris_core::IdleSettleMode::RegionChanged {
+                    new_region: new_core_region,
+                },
+            )?;
+            int_ctx.db().accounts().save(account).await?;
+
+            match &report.stop_reason {
+                Some(etheris_core::IdleStopReason::BiomeIncompatible { .. }) => {
+                    travel_idle_note = format!(
+                        "\n⏳ **Idle encerrado por bioma incompatível** (`{}`): **{} ciclo(s)** resgatados (+{} XP · registrado em `/log`).",
+                        report.action_name, report.cycles_completed, report.xp_gained
+                    );
+                }
+                Some(etheris_core::IdleStopReason::OutOfResources { missing_item_id }) => {
+                    let item_name = items::get_item(missing_item_id)
+                        .map(|i| i.display_name)
+                        .unwrap_or(missing_item_id);
+                    travel_idle_note = format!(
+                        "\n⏳ **Idle pausado por falta de {item_name}** (`{}`): **{} ciclo(s)** resgatados (+{} XP).",
+                        report.action_name, report.cycles_completed, report.xp_gained
+                    );
+                }
+                Some(_) | None => {
+                    let city_note = if new_core_region.is_city()
+                        && report.profession.category()
+                            == etheris_core::ProfessionCategory::Production
+                    {
+                        " (bônus de cidade ativo a partir de agora!)"
+                    } else {
+                        ""
+                    };
+                    if report.cycles_completed > 0 {
+                        travel_idle_note = format!(
+                            "\n⏳ **Idle ({})** auto-resgatado antes da viagem (**{} ciclo(s)**, +{} XP) e continua ativo em **{}**{city_note}.",
+                            report.action_name, report.cycles_completed, report.xp_gained, region
+                        );
+                    } else {
+                        travel_idle_note = format!(
+                            "\n⏳ **Idle ({})** continua ativo em **{}**{city_note}.",
+                            report.action_name, region
+                        );
+                    }
+                }
+            }
+        }
+
+        character.visited_regions.insert(region);
+        character.travel_to(region);
+
+        let mut travel_quest_note = String::new();
+        if !character.quests.active_entries().is_empty() {
+            let mut account = int_ctx
+                .db()
+                .accounts()
+                .get_or_create_by_user(&author_id.to_string())
+                .await?;
+            let updates = etheris_database::quest_service::on_character_region_visited(
+                &mut character,
+                &mut account.state,
+                region,
+                chrono::Utc::now(),
+            );
+            if !updates.is_empty() {
+                int_ctx.db().accounts().save(account).await?;
+                for upd in updates {
+                    if let Some(ref rep) = upd.completed {
+                        travel_quest_note.push_str(&format!(
+                            "\n📜 **Quest concluída:** {} **{}**! (+{} ◎ · +{} XP)",
+                            rep.quest_emoji, rep.quest_title, rep.orbs_awarded, rep.xp_awarded
+                        ));
+                    } else {
+                        travel_quest_note.push_str(&format!(
+                            "\n📜 **Quest atualizada:** {} **{}** (etapa `{}`)",
+                            upd.quest_emoji,
+                            upd.quest_title,
+                            upd.new_stage_index + 1
+                        ));
+                    }
+                }
+            }
+        }
+
+        int_ctx.db().characters().save(character.clone()).await?;
+        summary.record_leg(region, price);
+        current_region = region;
+
+        let last_note = format!(
+            "{} {} Você viajou até **{}** (`-5 AP`, `-{price} ◎`)!{travel_idle_note}{travel_quest_note}",
+            region.kind().emoji_str(),
+            emojis::SUCCESS,
+            region
+        );
+
+        let (next_panel, next_regions, has_reachable) =
+            build_travel_panel(&author, &character, Some(&last_note), &summary);
+
+        if !has_reachable {
+            let end_reason = if character.action_points < TRAVEL_AP_COST {
+                TravelEndReason::OutOfActionPoints
+            } else {
+                TravelEndReason::NotEnoughOrbs
+            };
+            let resp = build_travel_summary_response(
+                &author,
+                &character.name,
+                character.region,
+                end_reason,
+                character.action_points,
+                character.max_action_points,
+                character.orbs,
+                &summary,
+                Some(&last_note),
+            );
+            int_ctx.update_message(resp).await?;
+            drop(click_lock);
+            break;
+        }
+
+        int_ctx.update_message(next_panel).await?;
+        regions = next_regions;
+        ctx = int_ctx.clone();
+        panel_owner_ctx = int_ctx;
+        is_initial_reply = true;
+        drop(click_lock);
+    }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn dummy_user() -> User {
+        User {
+            accent_color: None,
+            avatar: None,
+            avatar_decoration: None,
+            banner: None,
+            bot: false,
+            discriminator: 0,
+            email: None,
+            flags: None,
+            global_name: Some("Traveler".to_string()),
+            id: Id::new(99),
+            locale: None,
+            mfa_enabled: None,
+            name: "traveler".to_string(),
+            premium_type: None,
+            public_flags: None,
+            system: None,
+            verified: None,
+        }
+    }
+
+    #[test]
+    fn test_travel_session_summary_formats_route_and_costs() {
+        let mut summary = TravelSessionSummary::new(world::regions::WorldRegion::Greenagis);
+        assert_eq!(summary.format_route(), "Greenagis");
+
+        summary.record_leg(world::regions::WorldRegion::Emerelis, 15);
+        summary.record_leg(world::regions::WorldRegion::Midgrass, 30);
+
+        assert_eq!(summary.orbs_spent, 45);
+        assert_eq!(summary.ap_spent, 10);
+        assert_eq!(summary.format_route(), "Greenagis → Emerelis → Midgrass");
+
+        let embed = summary
+            .build_summary_embed(
+                &dummy_user(),
+                "Kael",
+                world::regions::WorldRegion::Midgrass,
+                TravelEndReason::UserEnded,
+                5,
+                15,
+                100,
+                Some("Chegou em Midgrass"),
+            )
+            .build();
+        let desc = embed.description.expect("description present");
+        assert!(desc.contains("Greenagis → Emerelis → Midgrass"));
+        assert!(desc.contains("-10"));
+        assert!(desc.contains("-45"));
+    }
 }
