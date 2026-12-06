@@ -62,4 +62,34 @@ jobs:
       - name: Run MongoDB integration suite
         env:
           MONGO_TEST_URI: mongodb://127.0.0.1:27017
-        run: cargo test -p etheris_database --test mongo_integration -- --nocapture
+        run: |
+          cargo test -p etheris_database --test mongo_integration -- --nocapture
+          cargo test -p etheris_api --test api_integration -- --nocapture
+
+  web-ci:
+    name: Web Frontend Typecheck & Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+
+      - name: Install web dependencies
+        run: pnpm --dir web install --frozen-lockfile
+
+      - name: Typecheck web app
+        run: pnpm --dir web run typecheck
+
+      - name: Build web app
+        run: pnpm --dir web run build

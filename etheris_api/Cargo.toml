@@ -1,0 +1,33 @@
+[package]
+name = "etheris_api"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+etheris_core = { path = "../etheris_core" }
+etheris_common = { path = "../etheris_common" }
+etheris_data = { path = "../etheris_data" }
+etheris_database = { path = "../etheris_database" }
+etheris_rpg = { path = "../etheris_rpg" }
+etheris_util = { path = "../etheris_util" }
+
+anyhow = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+chrono = { workspace = true }
+rand = { workspace = true }
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "signal", "net"] }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+dotenv = "0.15.0"
+axum = "0.7"
+tower = { version = "0.4", features = ["util"] }
+tower-http = { version = "0.5", features = ["cors", "fs", "trace"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+hmac = "0.12"
+sha2 = "0.10"
+base64 = "0.22"
+
+[dev-dependencies]
+bson = { workspace = true }
+etheris_discord = { path = "../etheris_discord" }

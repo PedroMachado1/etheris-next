@@ -27,6 +27,7 @@ A revitalização **Etheris Next** combina combate tático em turnos e permadeat
 | `etheris_framework` | Trait `Command`, `CommandContext`, `OptionHandler`, `Response`, `EtherisClient`, `Watcher` (`twilight-standby`), confirmações e paginação | Deve constar em `[workspace] members` |
 | `etheris_macros` | Proc-macros `#[command]` e `#[derive(List)]` | Geração de boilerplate de slash commands |
 | `etheris_commands` | Definição e registro de todos os slash commands do Discord (`COMMANDS`, incluindo `/idle`, `/profissoes`, `/maestria`, `/log`, `/equipamentos`, `/forjar`, `/refinar`, `/equipar`, `/desequipar`, `/reliquias`, `/bencaos`, `/dungeon`, `/slayer`, `/autofarm`, `/quests`, `/bestiario` e upgrades em `/linhagem`) | Adaptador Discord; chama serviços de `etheris_core`/`etheris_database`/`etheris_rpg` |
+| `etheris_api` | API HTTP em `axum` + serviço estático do painel Web (`web/dist`): Discord OAuth2 (cookie HMAC-SHA256), `/api/me/*`, `/api/lineage/*`, `/api/relics/*`, `/api/idle/*`, `/api/mastery/spend`, `/api/equipment/*`, `/api/autofarm/*`, `/api/bestiary`, `/api/rankings` (público); usa `save_checked` (CAS) | Adaptador HTTP paralelo ao bot; sem `twilight_gateway` |
 | `main` | Binário: leitura opcional de `.env`, `RuntimeConfig`, `tracing`, conexão MongoDB, shard gateway, loop de recarga (15s), shutdown gracioso e despacho de comandos | Ponto de entrada |
 
 ---
@@ -62,6 +63,10 @@ cargo clippy --workspace --all-targets
 
 # Testes de integração contra MongoDB real
 MONGO_TEST_URI=mongodb://127.0.0.1:27017 cargo test -p etheris_database --test mongo_integration -- --nocapture
+MONGO_TEST_URI=mongodb://127.0.0.1:27017 cargo test -p etheris_api --test api_integration -- --nocapture
+
+# Frontend Web (web/)
+pnpm --dir web install && pnpm --dir web run typecheck && pnpm --dir web run build
 
 # Relatório headless de balanceamento
 cargo run -p etheris_core --example balance_report

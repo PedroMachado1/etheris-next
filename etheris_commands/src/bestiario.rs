@@ -7,7 +7,7 @@ use etheris_data::items;
 use etheris_database::equipment_service::boss_kind_to_key;
 use etheris_rpg::{
     data::enemies::{get_enemy_by_id, Enemy, ALL_ENEMIES},
-    infer_enemy_combat_style, ImmunityKind,
+    find_enemy_flexible, infer_enemy_combat_style, ImmunityKind,
 };
 
 use crate::prelude::*;
@@ -24,26 +24,6 @@ fn immunity_name_pt(kind: ImmunityKind) -> &'static str {
         ImmunityKind::Electric => "⚡ Elétrico",
         ImmunityKind::Special => "✨ Especial",
     }
-}
-
-fn find_enemy_flexible(query: &str) -> Option<Enemy> {
-    let trimmed = query.trim();
-    if trimmed.is_empty() {
-        return None;
-    }
-    if let Some(exact) = get_enemy_by_id(trimmed) {
-        return Some(exact);
-    }
-    let norm = clear_string(trimmed);
-    ALL_ENEMIES
-        .iter()
-        .find(|e| clear_string(e.identifier) == norm || clear_string(e.name) == norm)
-        .or_else(|| {
-            ALL_ENEMIES.iter().find(|e| {
-                clear_string(e.name).contains(&norm) || clear_string(e.identifier).contains(&norm)
-            })
-        })
-        .cloned()
 }
 
 fn format_enemy_immunities(enemy: &Enemy) -> String {

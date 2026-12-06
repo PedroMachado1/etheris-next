@@ -16,6 +16,21 @@ pub enum EventLogKind {
     Quest,
 }
 
+impl std::fmt::Display for EventLogKind {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let label = match self {
+            Self::System => "system",
+            Self::Lineage => "lineage",
+            Self::Death => "death",
+            Self::Relic => "relic",
+            Self::Idle => "idle",
+            Self::Combat => "combat",
+            Self::Quest => "quest",
+        };
+        f.write_str(label)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EventLogEntry {
     pub timestamp: DateTime<Utc>,

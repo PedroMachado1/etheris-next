@@ -15,7 +15,7 @@ Bot de **RPG textual para Discord em português** escrito em **Rust (Edition 202
 
 ---
 
-## Arquitetura do Workspace (11 Crates)
+## Arquitetura do Workspace (12 Crates + `web/`)
 
 | Crate | Responsabilidade |
 |---|---|
@@ -29,6 +29,7 @@ Bot de **RPG textual para Discord em português** escrito em **Rust (Edition 202
 | `etheris_framework` | Trait `Command`, `CommandContext`, `Watcher` (`twilight-standby`), confirmações e paginação |
 | `etheris_macros` | Proc-macros `#[command]` e `#[derive(List)]` |
 | `etheris_commands` | Implementação e registro de todos os slash commands do Discord (`COMMANDS`) |
+| `etheris_api` | API HTTP (`axum`) com Discord OAuth2 stateless + Painel Web (`web/dist`) rodando em paralelo ao bot |
 | `main` | Binário de entrada: carregamento de ambiente, `tracing`, shard gateway, loop de recarga (15s), shutdown gracioso e despacho de interações |
 
 ---
@@ -42,6 +43,7 @@ Bot de **RPG textual para Discord em português** escrito em **Rust (Edition 202
 - [x] **Fase 4 — Quests Formais, Bestiário & Conteúdo Final:** sistema formal de missões (`/quests`), migração de tags legadas, integração de todos os bosses (`Ethria`, `Microlord Diabolius`, `Macrolord Vastorrant`), Bestiário completo com Códice de Lore (`/bestiario`), upgrades de Linhagem e balanceamento final.
 - [x] **Frente 1 — Prontidão para Produção & Rebrand (`Etheris Next`):** configuração via ambiente (`RuntimeConfig`), `tracing`, shutdown gracioso, Docker/Compose e CI.
 - [x] **Frente 3 — Concorrência, Testes de Integração & Simulador de Balanceamento:** remoção de caches estáticos por processo, CAS otimista (`version`), `apply_refill` atômico, lock por usuário, testes contra MongoDB real, cobertura de `etheris_framework`/`etheris_commands` e simulador headless `balance_sim`.
+- [x] **Frente 2 — Interface Web & API HTTP:** crate `etheris_api` (`axum`) com Discord OAuth2 stateless, endpoints REST para Linhagem/Idle/Equipamentos/Auto-Farm/Bestiário/Rankings e SPA React + TypeScript + Tailwind em `web/`.
 
 ---
 
@@ -79,14 +81,17 @@ cargo clippy --workspace --all-targets
 
 # Executar testes de integração contra MongoDB real
 MONGO_TEST_URI=mongodb://127.0.0.1:27017 cargo test -p etheris_database --test mongo_integration -- --nocapture
+MONGO_TEST_URI=mongodb://127.0.0.1:27017 cargo test -p etheris_api --test api_integration -- --nocapture
 
 # Gerar relatório headless de progressão, economia e bosses
 cargo run -p etheris_core --example balance_report
 
-# Iniciar o bot localmente
+# Buildar painel Web e iniciar bot + API localmente
+pnpm --dir web install && pnpm --dir web run typecheck && pnpm --dir web run build
+cargo run -p etheris_api
 cargo run -p main
 
-# Subir MongoDB + Bot com Docker Compose
+# Subir MongoDB + Bot + API/Painel Web com Docker Compose
 docker compose up --build
 ```
 
@@ -98,6 +103,7 @@ docker compose up --build
 - [Especificação da Revitalização (Etheris 2.0)](docs/superpowers/specs/2026-12-05-etheris-2-design.md) — Documento de design base da revitalização.
 - [Especificação da Frente 1 (Ops & Rebrand Etheris Next)](docs/superpowers/specs/2026-12-05-frente-1-ops-rebrand-design.md) — Config por ambiente, `tracing`, shutdown gracioso, Docker e CI.
 - [Especificação da Frente 3 (Qualidade, Concorrência & Simulador)](docs/superpowers/specs/2026-12-05-frente-3-qualidade-concorrencia-simulador-design.md) — Persistência multi-processo, testes MongoDB e simulador headless.
+- [Especificação da Frente 2 (Interface Web & API HTTP)](docs/superpowers/specs/2026-12-05-frente-2-api-web-design.md) — Backend `etheris_api` (`axum`), Discord OAuth2 e SPA `web/`.
 - [Plano da Fase 0](docs/superpowers/plans/2026-12-05-fase-0-estabilizacao-fundacao.md) — Estabilização & Fundação.
 - [Plano da Fase 1](docs/superpowers/plans/2026-12-05-fase-1-idle-profissoes-maestria.md) — Idle Offline, 9 Profissões & Maestria.
 - [Plano da Fase 2](docs/superpowers/plans/2026-12-05-fase-2-equipamentos-refino-reliquias.md) — Equipamentos 8 Slots, Forja, Refino & Relíquias.

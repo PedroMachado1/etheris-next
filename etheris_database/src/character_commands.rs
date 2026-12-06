@@ -208,17 +208,19 @@ impl CharacterCommands {
         }
     }
 
-    pub async fn get_orbs_ranking(
+    async fn fetch_ranking(
         &self,
-        region: WorldRegion,
+        filter: Document,
+        sort: Document,
+        limit: i64,
     ) -> anyhow::Result<Vec<CharacterModel>> {
         let mut cursor = self
             .collection
             .find(
-                doc! { "region": bson::to_bson(&region)?, "alive": true },
+                filter,
                 mongodb::options::FindOptions::builder()
-                    .sort(doc! { "orbs": -1 })
-                    .limit(10)
+                    .sort(sort)
+                    .limit(limit.clamp(1, 50))
                     .build(),
             )
             .await?;
@@ -231,24 +233,35 @@ impl CharacterCommands {
         Ok(models)
     }
 
+    pub async fn get_orbs_ranking(
+        &self,
+        region: WorldRegion,
+    ) -> anyhow::Result<Vec<CharacterModel>> {
+        self.fetch_ranking(
+            doc! { "region": bson::to_bson(&region)?, "alive": true },
+            doc! { "orbs": -1 },
+            10,
+        )
+        .await
+    }
+
     pub async fn get_pl_ranking(&self, region: WorldRegion) -> anyhow::Result<Vec<CharacterModel>> {
-        let mut cursor = self
-            .collection
-            .find(
-                doc! { "region": bson::to_bson(&region)?, "alive": true },
-                mongodb::options::FindOptions::builder()
-                    .sort(doc! { "pl": -1 })
-                    .limit(10)
-                    .build(),
-            )
-            .await?;
+        self.fetch_ranking(
+            doc! { "region": bson::to_bson(&region)?, "alive": true },
+            doc! { "pl": -1 },
+            10,
+        )
+        .await
+    }
 
-        let mut models = vec![];
-        while cursor.advance().await? {
-            models.push(cursor.deserialize_current()?);
-        }
+    pub async fn get_global_orbs_ranking(&self, limit: i64) -> anyhow::Result<Vec<CharacterModel>> {
+        self.fetch_ranking(doc! { "alive": true }, doc! { "orbs": -1 }, limit)
+            .await
+    }
 
-        Ok(models)
+    pub async fn get_global_pl_ranking(&self, limit: i64) -> anyhow::Result<Vec<CharacterModel>> {
+        self.fetch_ranking(doc! { "alive": true }, doc! { "pl": -1 }, limit)
+            .await
     }
 
     pub async fn register_character(

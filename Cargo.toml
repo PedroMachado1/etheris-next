@@ -1,6 +1,7 @@
 [workspace]
 members = [
     "./main",
+    "./etheris_api",
 
     "./etheris_core",
     "./etheris_common",

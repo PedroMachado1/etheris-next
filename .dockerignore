@@ -3,5 +3,6 @@ target
 .github
 .env
 docs
-web
+web/node_modules
+web/dist
 *.log

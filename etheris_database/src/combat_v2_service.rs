@@ -6,8 +6,8 @@ use etheris_core::{
     record_slayer_kill, reroll_slayer_contract, settle_autofarm_session, AccountState,
     ActiveDungeonRun, ActiveSlayerContract, AutoFarmError, AutoFarmSettleMode,
     AutoFarmSettlementReport, AutoFarmTargetKind, BlessingError, CombatStyle, DungeonError,
-    EtherBlessingKind, EventLogKind, PlayerCombatSnapshot, RelicInstance, SlayerCompletionReport,
-    SlayerError, SlayerShopItem, SlayerTier,
+    EtherBlessingKind, EventLogKind, PlayerCombatSnapshot, RelicInstance, RelicPassive,
+    SlayerCompletionReport, SlayerError, SlayerShopItem, SlayerTier,
 };
 use etheris_data::items;
 use rand::{rngs::StdRng, Rng, SeedableRng};
@@ -486,6 +486,70 @@ pub fn settle_character_autofarm(
     }
 
     Ok((report, slayer_report, obtained_relics))
+}
+
+pub fn build_player_combat_snapshot(character: &CharacterModel) -> PlayerCombatSnapshot {
+    let loadout = effective_character_loadout(character);
+    let gear = loadout.total_stats();
+    let passives = loadout.active_relic_passives();
+    let combat_style = loadout.active_combat_style();
+    let style_level = character.combat_styles.level(combat_style);
+
+    let base_attr = match combat_style {
+        CombatStyle::Melee => character.stats.strength_level as f64 * 2.2,
+        CombatStyle::Ranged => {
+            character.stats.strength_level as f64 * 1.4
+                + character.stats.intelligence_level as f64 * 0.8
+        }
+        CombatStyle::Ether => character.stats.intelligence_level as f64 * 2.2,
+    };
+    let style_gear_atk = match combat_style {
+        CombatStyle::Melee => gear.physical_attack,
+        CombatStyle::Ranged => gear.ranged_attack,
+        CombatStyle::Ether => gear.ether_attack,
+    };
+    let attack_power = ((12.0 + base_attr) * (character.potential.max(0.5) * 0.9)).round() as i32
+        + style_gear_atk.max(0);
+
+    let has_lifesteal_pct: u8 = passives
+        .iter()
+        .filter_map(|p| match p {
+            RelicPassive::LifestealPct(pct) => Some(*pct as u16),
+            _ => None,
+        })
+        .sum::<u16>()
+        .min(100) as u8;
+
+    let turn_resistance_regen: i32 = passives
+        .iter()
+        .filter_map(|p| match p {
+            RelicPassive::TurnResistanceRegen(amt) => Some(*amt),
+            _ => None,
+        })
+        .sum();
+
+    let max_resistance = character.stats.resistance.max + gear.resistance_bonus;
+    let max_vitality = character.stats.vitality.max + gear.vitality_bonus;
+    let max_ether = character.stats.ether.max + gear.ether_bonus;
+    let ether_regen_per_turn =
+        ((max_ether as f64 * 0.05).floor() as i32) + gear.ether_regen_bonus.max(0);
+
+    PlayerCombatSnapshot {
+        combat_style,
+        style_level,
+        attack_power,
+        defense: gear.defense,
+        damage_reduction_pct: gear.damage_reduction_pct,
+        crit_chance_pct: gear.crit_chance_pct,
+        max_resistance,
+        max_vitality,
+        max_ether,
+        ether_regen_per_turn,
+        active_blessings: character.active_blessings.active.clone(),
+        anomaly_protections: loadout.anomaly_protections(),
+        has_lifesteal_pct,
+        turn_resistance_regen,
+    }
 }
 
 #[cfg(test)]
