@@ -16,11 +16,38 @@ use std::{
 use tokio::sync::{Mutex as AsyncMutex, OwnedMutexGuard, RwLock};
 
 #[derive(Debug)]
+pub struct UserCommandGuard {
+    user_id: Id<UserMarker>,
+    active_commands: Arc<Mutex<HashMap<Id<UserMarker>, String>>>,
+    _guard: OwnedMutexGuard<()>,
+}
+
+impl Drop for UserCommandGuard {
+    fn drop(&mut self) {
+        let mut active = self
+            .active_commands
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        active.remove(&self.user_id);
+    }
+}
+
+pub fn format_busy_command_message(active_command: Option<&str>) -> String {
+    match active_command {
+        Some(cmd) if !cmd.is_empty() => {
+            format!("aguarde a conclusão do seu comando anterior (`/{cmd}`) antes de usar outro!")
+        }
+        _ => "aguarde a conclusão do seu comando anterior antes de usar outro!".to_string(),
+    }
+}
+
+#[derive(Debug)]
 pub struct EtherisClient {
     pub http: Arc<DiscordHttpClient>,
     pub is_ready: AtomicBool,
     pub users_fighting: RwLock<HashSet<Id<UserMarker>>>,
     user_locks: Mutex<HashMap<Id<UserMarker>, Weak<AsyncMutex<()>>>>,
+    active_commands: Arc<Mutex<HashMap<Id<UserMarker>, String>>>,
 }
 
 impl EtherisClient {
@@ -30,6 +57,7 @@ impl EtherisClient {
             is_ready: AtomicBool::new(false),
             users_fighting: RwLock::new(HashSet::new()),
             user_locks: Mutex::new(HashMap::new()),
+            active_commands: Arc::new(Mutex::new(HashMap::new())),
         }
     }
 
@@ -58,6 +86,47 @@ impl EtherisClient {
 
     pub fn try_lock_user(&self, id: Id<UserMarker>) -> Option<OwnedMutexGuard<()>> {
         self.get_or_create_user_lock(id).try_lock_owned().ok()
+    }
+
+    pub fn active_user_command(&self, id: Id<UserMarker>) -> Option<String> {
+        self.active_commands
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .get(&id)
+            .cloned()
+    }
+
+    pub async fn lock_user_for(
+        &self,
+        id: Id<UserMarker>,
+        command: impl Into<String>,
+    ) -> UserCommandGuard {
+        let guard = self.lock_user(id).await;
+        let command = command.into();
+        {
+            let mut active = self
+                .active_commands
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            active.insert(id, command);
+        }
+        UserCommandGuard {
+            user_id: id,
+            active_commands: Arc::clone(&self.active_commands),
+            _guard: guard,
+        }
+    }
+
+    pub async fn try_lock_user_for_timeout(
+        &self,
+        id: Id<UserMarker>,
+        command: impl Into<String>,
+        timeout: std::time::Duration,
+    ) -> Result<UserCommandGuard, Option<String>> {
+        match tokio::time::timeout(timeout, self.lock_user_for(id, command)).await {
+            Ok(guard) => Ok(guard),
+            Err(_) => Err(self.active_user_command(id)),
+        }
     }
 
     pub async fn current_user(&self) -> anyhow::Result<CurrentUser> {
@@ -125,5 +194,78 @@ mod tests {
 
         drop(guard_a);
         assert!(client.try_lock_user(user_a).is_some());
+    }
+
+    #[tokio::test]
+    async fn test_user_command_guard_tracks_active_command_and_clears_on_drop() {
+        let client = EtherisClient::new("dummy-token".to_string());
+        let user_id = Id::new(42);
+
+        assert_eq!(client.active_user_command(user_id), None);
+
+        let guard = client.lock_user_for(user_id, "tutorial").await;
+        assert_eq!(
+            client.active_user_command(user_id).as_deref(),
+            Some("tutorial")
+        );
+
+        let err = client
+            .try_lock_user_for_timeout(user_id, "perfil", std::time::Duration::from_millis(20))
+            .await
+            .expect_err("second command should time out while first holds guard");
+        assert_eq!(err.as_deref(), Some("tutorial"));
+
+        drop(guard);
+        assert_eq!(client.active_user_command(user_id), None);
+
+        let guard2 = client
+            .try_lock_user_for_timeout(user_id, "perfil", std::time::Duration::from_millis(20))
+            .await
+            .expect("second command should succeed once guard is dropped");
+        assert_eq!(
+            client.active_user_command(user_id).as_deref(),
+            Some("perfil")
+        );
+        drop(guard2);
+        assert_eq!(client.active_user_command(user_id), None);
+    }
+
+    #[tokio::test]
+    async fn test_try_lock_user_for_timeout_waits_for_fast_release() {
+        let client = Arc::new(EtherisClient::new("dummy-token".to_string()));
+        let user_id = Id::new(43);
+
+        let guard = client.lock_user_for(user_id, "viajar").await;
+        let client_clone = Arc::clone(&client);
+        tokio::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+            drop(guard);
+        });
+
+        let acquired = client_clone
+            .try_lock_user_for_timeout(user_id, "perfil", std::time::Duration::from_millis(250))
+            .await
+            .expect("lock should be acquired after fast release");
+        assert_eq!(
+            client.active_user_command(user_id).as_deref(),
+            Some("perfil")
+        );
+        drop(acquired);
+    }
+
+    #[test]
+    fn test_format_busy_command_message() {
+        assert_eq!(
+            format_busy_command_message(Some("tutorial")),
+            "aguarde a conclusão do seu comando anterior (`/tutorial`) antes de usar outro!"
+        );
+        assert_eq!(
+            format_busy_command_message(Some("")),
+            "aguarde a conclusão do seu comando anterior antes de usar outro!"
+        );
+        assert_eq!(
+            format_busy_command_message(None),
+            "aguarde a conclusão do seu comando anterior antes de usar outro!"
+        );
     }
 }

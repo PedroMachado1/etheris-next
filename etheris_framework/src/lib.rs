@@ -15,6 +15,6 @@ pub use command_builder::{CommandBuilder, CommandOptionBuilder};
 pub use command_context::CommandContext;
 pub use context_helper::CommandContextHelper;
 pub use embed_pagination::EmbedPagination;
-pub use etheris_client::EtherisClient;
+pub use etheris_client::{format_busy_command_message, EtherisClient, UserCommandGuard};
 pub use option_handler::OptionHandler;
 pub use response::Response;

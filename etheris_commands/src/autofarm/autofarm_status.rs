@@ -68,12 +68,28 @@ pub async fn autofarm_status(mut ctx: CommandContext) -> anyhow::Result<()> {
     let message = ctx
         .send(Response::from(embed).set_components(vec![row]))
         .await?;
+    let message_id = message.id;
 
+    tokio::spawn(async move {
+        if let Err(err) = handle_autofarm_status_click(ctx, author, message_id).await {
+            tracing::warn!(error = %err, "Failed to handle autofarm status component interaction");
+        }
+    });
+
+    Ok(())
+}
+
+async fn handle_autofarm_status_click(
+    ctx: CommandContext,
+    author: User,
+    message_id: Id<MessageMarker>,
+) -> anyhow::Result<()> {
+    let author_id = author.id;
     let Ok(Some(collected)) = ctx
         .watcher
         .await_single_component(
-            message.id,
-            move |interaction| interaction.author_id() == Some(author.id),
+            message_id,
+            move |interaction| interaction.author_id() == Some(author_id),
             WatcherOptions {
                 timeout: Duration::from_secs(60),
             },
@@ -84,10 +100,17 @@ pub async fn autofarm_status(mut ctx: CommandContext) -> anyhow::Result<()> {
     };
 
     let data = collected.parse_message_component_data()?;
-    let mut ctx = CommandContext::from_with_interaction(&ctx, Box::new(collected));
+    let mut int_ctx = CommandContext::from_with_interaction(&ctx, Box::new(collected));
 
-    let mut fresh_character = parse_user_character!(ctx, author);
-    let mut fresh_account = ctx
+    let Some(_user_lock) =
+        crate::util::acquire_component_action_lock(&mut int_ctx, &author, "autofarm status")
+            .await?
+    else {
+        return Ok(());
+    };
+
+    let mut fresh_character = parse_user_character!(int_ctx, author);
+    let mut fresh_account = int_ctx
         .db()
         .accounts()
         .get_or_create_by_user(&author.id.to_string())
@@ -107,7 +130,7 @@ pub async fn autofarm_status(mut ctx: CommandContext) -> anyhow::Result<()> {
     ) {
         Ok((report, slayer_rep, relics)) => {
             let result_embed = persist_autofarm_settle_and_build_embed(
-                &ctx,
+                &int_ctx,
                 &author,
                 fresh_character,
                 fresh_account,
@@ -116,16 +139,18 @@ pub async fn autofarm_status(mut ctx: CommandContext) -> anyhow::Result<()> {
                 &relics,
             )
             .await?;
-            ctx.update_message(Response::from(result_embed).remove_all_components())
+            int_ctx
+                .update_message(Response::from(result_embed).remove_all_components())
                 .await?;
         }
         Err(err) => {
-            ctx.update_message(
-                Response::new_user_reply(&author, format!("não foi possível resgatar: {err}"))
-                    .add_emoji_prefix(emojis::ERROR)
-                    .remove_all_components(),
-            )
-            .await?;
+            int_ctx
+                .update_message(
+                    Response::new_user_reply(&author, format!("não foi possível resgatar: {err}"))
+                        .add_emoji_prefix(emojis::ERROR)
+                        .remove_all_components(),
+                )
+                .await?;
         }
     }
 

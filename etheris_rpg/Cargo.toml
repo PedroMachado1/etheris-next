@@ -17,8 +17,9 @@ etheris_util = { path = "../etheris_util" }
 
 anyhow = { workspace = true }
 async-recursion = "1.0.5"
-tokio = { workspace = true }
+tokio = { workspace = true, features = ["rt", "time"] }
 tokio-stream = { workspace = true }
+tracing = { workspace = true }
 rand = { workspace = true }
 async-trait = { workspace = true }
 once_cell = { workspace = true }

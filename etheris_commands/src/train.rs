@@ -40,41 +40,92 @@ pub async fn train(mut ctx: CommandContext) -> anyhow::Result<()> {
     let row = ActionRowBuilder::new().add_buttons(buttons.clone());
 
     let message = ctx.send(Response::new_user_reply(&author, "escolha o que você quer treinar ao custo de **1 ponto de ação**:").set_components(vec![row]).add_emoji_prefix("🏋️")).await?;
+    let message_id = message.id;
 
-    let Ok(Some(collected)) = ctx.watcher.await_single_component(message.id, move |interaction| interaction.author_id() == Some(author.id), WatcherOptions {
-        timeout: Duration::from_secs(60)
-    }).await else {
+    tokio::spawn(async move {
+        if let Err(err) = handle_train_click(ctx, author, buttons, message_id).await {
+            tracing::warn!(error = %err, "Failed to handle train component interaction");
+        }
+    });
+
+    Ok(())
+}
+
+async fn handle_train_click(
+    ctx: CommandContext,
+    author: User,
+    buttons: Vec<ButtonBuilder>,
+    message_id: Id<MessageMarker>,
+) -> anyhow::Result<()> {
+    let author_id = author.id;
+    let Ok(Some(collected)) = ctx
+        .watcher
+        .await_single_component(
+            message_id,
+            move |interaction| interaction.author_id() == Some(author_id),
+            WatcherOptions {
+                timeout: Duration::from_secs(60),
+            },
+        )
+        .await
+    else {
         return Ok(());
     };
 
     let data = collected.parse_message_component_data()?;
-
-    let buttons = buttons.into_iter().map(|b| {
-        let custom_id = b.data.custom_id.clone().unwrap_or_default();
-        b.set_disabled(true).set_style(if custom_id == data.custom_id { ButtonStyle::Success } else { ButtonStyle::Secondary })
-    }).collect::<Vec<_>>();
-
-    let row = ActionRowBuilder::new().add_buttons(buttons);
-
     let mut interaction_ctx = CommandContext::from_with_interaction(&ctx, collected.into());
-    interaction_ctx.update_message(Response::default().set_components(vec![row])).await?;
+
+    let Some(_user_lock) =
+        crate::util::acquire_component_action_lock(&mut interaction_ctx, &author, "treinar")
+            .await?
+    else {
+        return Ok(());
+    };
 
     // The actual training
-    let mut character = parse_user_character!(ctx, author);
+    let mut character = parse_user_character!(interaction_ctx, author);
     if character.action_points == 0 {
+        interaction_ctx
+            .reply(
+                Response::new_user_reply(
+                    &author,
+                    "você não tem nenhum ponto de ação para treinar! Use **/perfil** para ver quando seus pontos de ações recarregam.",
+                )
+                .add_emoji_prefix(emojis::ERROR)
+                .set_ephemeral(),
+            )
+            .await?;
         return Ok(());
     }
+
+    let buttons = buttons
+        .into_iter()
+        .map(|b| {
+            let custom_id = b.data.custom_id.clone().unwrap_or_default();
+            b.set_disabled(true)
+                .set_style(if custom_id == data.custom_id {
+                    ButtonStyle::Success
+                } else {
+                    ButtonStyle::Secondary
+                })
+        })
+        .collect::<Vec<_>>();
+
+    let row = ActionRowBuilder::new().add_buttons(buttons);
+    interaction_ctx
+        .update_message(Response::default().set_components(vec![row]))
+        .await?;
 
     character.action_points -= 1;
 
     match data.custom_id.as_str() {
         "strength" => {
             strength_training(ctx, character).await?;
-        },
+        }
         "health" => {
             health_training(ctx, character).await?;
         }
-        _ => return Ok(())
+        _ => return Ok(()),
     }
 
     Ok(())

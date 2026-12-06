@@ -63,22 +63,43 @@ pub async fn execute_command(
         options,
     );
     let author = ctx.author().await?;
-    let Ok(_user_lock) = tokio::time::timeout(
-        std::time::Duration::from_millis(1500),
-        client.lock_user(author.id),
-    )
-    .await
-    else {
+    if client.is_user_fighting(author.id).await {
         ctx.reply(
-            Response::new_user_reply(
-                &author,
-                "aguarde a conclusão do seu comando anterior antes de usar outro!",
-            )
-            .add_emoji_prefix(emojis::ERROR)
-            .set_ephemeral(),
+            Response::new_user_reply(&author, "termine sua batalha antes de usar um comando!")
+                .add_emoji_prefix(emojis::ERROR)
+                .set_ephemeral(),
         )
         .await?;
         return Ok(());
+    }
+
+    let _user_lock = match client
+        .try_lock_user_for_timeout(
+            author.id,
+            command_key.clone(),
+            std::time::Duration::from_millis(1500),
+        )
+        .await
+    {
+        Ok(guard) => guard,
+        Err(active_command) => {
+            tracing::warn!(
+                user_id = %author.id,
+                command = %command_key,
+                active_command = ?active_command,
+                "Rejected command because user already has an active command lock"
+            );
+            ctx.reply(
+                Response::new_user_reply(
+                    &author,
+                    format_busy_command_message(active_command.as_deref()),
+                )
+                .add_emoji_prefix(emojis::ERROR)
+                .set_ephemeral(),
+            )
+            .await?;
+            return Ok(());
+        }
     };
 
     let command = COMMANDS

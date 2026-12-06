@@ -269,17 +269,47 @@ pub async fn aknowledge_skill(author: &User, ctx: &mut CommandContext) -> anyhow
         buttons.push(button);
     }
 
+    let skill_choices = skills
+        .iter()
+        .map(|s| {
+            let data = s.data(&fighter);
+            (data.identifier.to_string(), s.kind(), data.name.to_string())
+        })
+        .collect::<Vec<_>>();
+
     let message = ctx
         .send_in_channel(Response::from(embed).set_components(make_multiple_rows(buttons.clone())))
         .await?
         .model()
         .await?;
 
+    let bg_ctx = ctx.clone();
+    let bg_author = author.clone();
+    let message_id = message.id;
+    tokio::spawn(async move {
+        if let Err(err) =
+            handle_aknowledge_skill_click(bg_ctx, bg_author, buttons, skill_choices, message_id)
+                .await
+        {
+            tracing::warn!(error = %err, "Failed to handle study skill discovery interaction");
+        }
+    });
+
+    Ok(())
+}
+
+async fn handle_aknowledge_skill_click(
+    ctx: CommandContext,
+    author: User,
+    buttons: Vec<ButtonBuilder>,
+    skill_choices: Vec<(String, SkillKind, String)>,
+    message_id: Id<MessageMarker>,
+) -> anyhow::Result<()> {
     let author_id = author.id;
     let Ok(Some(component)) = ctx
         .watcher
         .await_single_component(
-            message.id,
+            message_id,
             move |interaction| interaction.author_id() == Some(author_id),
             WatcherOptions {
                 timeout: Duration::from_secs(60),
@@ -291,8 +321,33 @@ pub async fn aknowledge_skill(author: &User, ctx: &mut CommandContext) -> anyhow
     };
 
     let data = component.parse_message_component_data()?;
+    let mut int_ctx = CommandContext::from_with_interaction(&ctx, Box::new(component));
 
-    let mut ctx = CommandContext::from_with_interaction(ctx, Box::new(component));
+    let Some(_user_lock) =
+        crate::util::acquire_component_action_lock(&mut int_ctx, &author, "estudar").await?
+    else {
+        return Ok(());
+    };
+
+    let mut character = parse_user_character!(int_ctx, author);
+    if !character.has_flag(CharacterFlag::CanAknowledgeSkill) {
+        int_ctx
+            .reply(
+                Response::new_user_reply(&author, "você já escolheu a habilidade descoberta!")
+                    .add_emoji_prefix(emojis::ERROR)
+                    .set_ephemeral(),
+            )
+            .await?;
+        return Ok(());
+    }
+
+    let Some((_, skill_kind, skill_name)) = skill_choices
+        .into_iter()
+        .find(|(identifier, _, _)| *identifier == data.custom_id)
+    else {
+        return Ok(());
+    };
+
     let buttons = buttons
         .into_iter()
         .map(|b| {
@@ -306,26 +361,27 @@ pub async fn aknowledge_skill(author: &User, ctx: &mut CommandContext) -> anyhow
         })
         .collect::<Vec<_>>();
 
-    ctx.update_message(Response::default().set_components(make_multiple_rows(buttons)))
+    int_ctx
+        .update_message(Response::default().set_components(make_multiple_rows(buttons)))
         .await?;
-    let mut character = parse_user_character!(ctx, author);
-
-    let Some(skill) = skills
-        .iter()
-        .find(|s| s.data(&fighter).identifier == data.custom_id)
-    else {
-        return Ok(());
-    };
 
     character.study_skills_cache.clear();
-    character.aknowledge_skill(skill.kind());
+    character.aknowledge_skill(skill_kind);
     character.remove_flag(CharacterFlag::CanAknowledgeSkill);
-    ctx.db().characters().save(character).await?;
+    int_ctx.db().characters().save(character).await?;
 
-    ctx.send(
-        Response::new_user_reply(author, format!("você descobriu a habilidade **{}**! Use **/aprender** para obtê-la para o seu personagem.", skill.data(&fighter).name))
-            .add_emoji_prefix("💡")
-    ).await?;
+    int_ctx
+        .send(
+            Response::new_user_reply(
+                &author,
+                format!(
+                    "você descobriu a habilidade **{}**! Use **/aprender** para obtê-la para o seu personagem.",
+                    skill_name
+                ),
+            )
+            .add_emoji_prefix("💡"),
+        )
+        .await?;
 
     Ok(())
 }

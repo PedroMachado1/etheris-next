@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use etheris_common::Color;
-use etheris_data::{emojis, items, ShopItem};
+use etheris_data::{emojis, items, world::regions::WorldRegion, ShopItem};
 use etheris_database::{bson::oid::ObjectId, character_model::CharacterModel};
 use etheris_discord::{
     twilight_http::request::channel::reaction::RequestReactionType,
@@ -10,6 +10,7 @@ use etheris_discord::{
             message::{component::ButtonStyle, ReactionType},
             Message,
         },
+        id::{marker::ChannelMarker, Id},
         user::User,
     },
     ActionRowBuilder, ButtonBuilder, EmbedAuthor, EmbedBuilder, InteractionExtension,
@@ -36,24 +37,28 @@ impl Shop {
         }
     }
 
-    pub async fn prompt(mut self, user: User, ctx: &mut CommandContext) -> anyhow::Result<()> {
+    async fn prepare_prompt(
+        &self,
+        user: &User,
+        ctx: &mut CommandContext,
+    ) -> anyhow::Result<Option<(Id<ChannelMarker>, Message, Vec<(EmbedBuilder, Vec<usize>)>)>> {
         let Some(channel_id) = ctx.interaction.channel.as_ref().map(|c| c.id) else {
             ctx.send(
                 Response::new_user_reply(
-                    &user,
+                    user,
                     "esse comando precisa ser usado em um canal válido!",
                 )
                 .add_emoji_prefix(emojis::ERROR),
             )
             .await?;
-            return Ok(());
+            return Ok(None);
         };
 
         let user_id = user.id;
         if self.items.is_empty() {
             ctx.send(
                 Response::new_user_reply(
-                    &user,
+                    user,
                     format!(
                         "a loja **{}** não possui nenhum item à venda!",
                         self.shop_name
@@ -62,10 +67,10 @@ impl Shop {
                 .add_emoji_prefix(emojis::ERROR),
             )
             .await?;
-            return Ok(());
+            return Ok(None);
         }
 
-        let mut pages = self.generate_pages(&user);
+        let pages = self.generate_pages(user);
 
         let Some(character) = ctx
             .db()
@@ -74,19 +79,73 @@ impl Shop {
             .await?
         else {
             ctx.send("Você não tem um personagem!").await?;
-            return Ok(());
+            return Ok(None);
         };
 
-        let mut page = 0;
-
-        let items = self.get_shop_items(&pages[page].1);
+        let items = self.get_shop_items(&pages[0].1);
         let message = ctx
             .send(
-                Response::from(pages[page].0.clone())
+                Response::from(pages[0].0.clone())
                     .add_string_content(user.mention())
                     .set_components(self.make_rows(&character, &items)),
             )
             .await?;
+
+        Ok(Some((channel_id, message, pages)))
+    }
+
+    pub async fn prompt(self, user: User, ctx: &mut CommandContext) -> anyhow::Result<()> {
+        let Some((channel_id, message, pages)) = self.prepare_prompt(&user, ctx).await? else {
+            return Ok(());
+        };
+
+        self.run_loop(user, ctx, channel_id, message, pages, false, None)
+            .await
+    }
+
+    pub async fn prompt_background(
+        self,
+        user: User,
+        mut ctx: CommandContext,
+        expected_region: Option<WorldRegion>,
+    ) -> anyhow::Result<()> {
+        let Some((channel_id, message, pages)) = self.prepare_prompt(&user, &mut ctx).await? else {
+            return Ok(());
+        };
+
+        tokio::spawn(async move {
+            if let Err(err) = self
+                .run_loop(
+                    user,
+                    &mut ctx,
+                    channel_id,
+                    message,
+                    pages,
+                    true,
+                    expected_region,
+                )
+                .await
+            {
+                tracing::warn!(error = %err, "Failed to handle background shop interaction");
+            }
+        });
+
+        Ok(())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    async fn run_loop(
+        mut self,
+        user: User,
+        ctx: &mut CommandContext,
+        channel_id: Id<ChannelMarker>,
+        message: Message,
+        mut pages: Vec<(EmbedBuilder, Vec<usize>)>,
+        acquire_lock: bool,
+        expected_region: Option<WorldRegion>,
+    ) -> anyhow::Result<()> {
+        let user_id = user.id;
+        let mut page = 0;
 
         let stream = ctx.watcher.create_component_stream(
             message.id,
@@ -354,6 +413,61 @@ impl Shop {
                 continue;
             }
 
+            let shop_lock = if acquire_lock {
+                if ctx.client.is_user_fighting(user_id).await {
+                    ctx.send_in_channel(
+                        Response::new_user_reply(
+                            &user,
+                            "termine sua batalha antes de usar um comando!",
+                        )
+                        .add_emoji_prefix(emojis::ERROR),
+                    )
+                    .await?;
+                    self.update_specific_page(&character, &message, &mut ctx, page, &pages)
+                        .await?;
+                    continue;
+                }
+
+                let guard = match ctx
+                    .client
+                    .try_lock_user_for_timeout(user_id, "loja", Duration::from_millis(1500))
+                    .await
+                {
+                    Ok(guard) => guard,
+                    Err(active) => {
+                        ctx.send_in_channel(
+                            Response::new_user_reply(
+                                &user,
+                                format_busy_command_message(active.as_deref()),
+                            )
+                            .add_emoji_prefix(emojis::ERROR),
+                        )
+                        .await?;
+                        self.update_specific_page(&character, &message, &mut ctx, page, &pages)
+                            .await?;
+                        continue;
+                    }
+                };
+
+                if ctx.client.is_user_fighting(user_id).await {
+                    ctx.send_in_channel(
+                        Response::new_user_reply(
+                            &user,
+                            "termine sua batalha antes de usar um comando!",
+                        )
+                        .add_emoji_prefix(emojis::ERROR),
+                    )
+                    .await?;
+                    self.update_specific_page(&character, &message, &mut ctx, page, &pages)
+                        .await?;
+                    continue;
+                }
+
+                Some(guard)
+            } else {
+                None
+            };
+
             let Some(mut character) = ctx
                 .db()
                 .characters()
@@ -363,6 +477,18 @@ impl Shop {
                 ctx.send_in_channel("Você não tem um personagem!").await?;
                 break;
             };
+
+            if expected_region.is_some_and(|reg| character.region != reg) {
+                ctx.send_in_channel(
+                    Response::new_user_reply(
+                        &user,
+                        "você saiu da cidade! Use **/loja** novamente quando estiver em uma cidade.",
+                    )
+                    .add_emoji_prefix(emojis::ERROR),
+                )
+                .await?;
+                break;
+            }
 
             if buying && character.orbs < price {
                 ctx.send_in_channel(
@@ -397,6 +523,7 @@ impl Shop {
             }
 
             ctx.db().characters().save(character.clone()).await?;
+            drop(shop_lock);
 
             ctx.send(
                 Response::new_user_reply(

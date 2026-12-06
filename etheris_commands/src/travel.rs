@@ -11,6 +11,7 @@ use crate::prelude::*;
 pub async fn travel(mut ctx: CommandContext) -> anyhow::Result<()> {
     let author = ctx.author().await?;
     let character = parse_user_character!(ctx, author);
+    let origin_region = character.region;
     let visited_regions = character.visited_regions.clone();
 
     let character_image = character.create_image_bufer().unwrap_or_default();
@@ -83,11 +84,36 @@ pub async fn travel(mut ctx: CommandContext) -> anyhow::Result<()> {
         )
         .await?;
 
+    if !crate::util::has_enabled_button(&buttons) {
+        return Ok(());
+    }
+
+    let message_id = message.id;
+    tokio::spawn(async move {
+        if let Err(err) =
+            handle_travel_click(ctx, author, origin_region, regions, buttons, message_id).await
+        {
+            tracing::warn!(error = %err, "Failed to handle travel component interaction");
+        }
+    });
+
+    Ok(())
+}
+
+async fn handle_travel_click(
+    ctx: CommandContext,
+    author: User,
+    origin_region: world::regions::WorldRegion,
+    regions: Vec<world::regions::WorldRegion>,
+    buttons: Vec<ButtonBuilder>,
+    message_id: Id<MessageMarker>,
+) -> anyhow::Result<()> {
+    let author_id = author.id;
     let Ok(Some(collected)) = ctx
         .watcher
         .await_single_component(
-            message.id,
-            move |interaction| interaction.author_id() == Some(author.id),
+            message_id,
+            move |interaction| interaction.author_id() == Some(author_id),
             WatcherOptions {
                 timeout: Duration::from_secs(60),
             },
@@ -98,9 +124,74 @@ pub async fn travel(mut ctx: CommandContext) -> anyhow::Result<()> {
     };
 
     let data = collected.parse_message_component_data()?;
+    let mut int_ctx = CommandContext::from_with_interaction(&ctx, Box::new(collected));
 
-    let mut character = parse_user_character!(ctx, author);
-    let mut ctx = CommandContext::from_with_interaction(&ctx, Box::new(collected));
+    let Some(_user_lock) =
+        crate::util::acquire_component_action_lock(&mut int_ctx, &author, "viajar").await?
+    else {
+        return Ok(());
+    };
+
+    let mut character = parse_user_character!(int_ctx, author);
+    if character.region != origin_region {
+        int_ctx
+            .reply(
+                Response::new_user_reply(
+                    &author,
+                    "você já mudou de região! Use **/viajar** novamente.",
+                )
+                .add_emoji_prefix(emojis::ERROR)
+                .set_ephemeral(),
+            )
+            .await?;
+        return Ok(());
+    }
+
+    let Some(region) = regions.iter().find(|r| r.to_string() == data.custom_id) else {
+        return Ok(());
+    };
+
+    if character.action_points < 5 {
+        int_ctx
+            .reply(
+                Response::new_user_reply(
+                    &author,
+                    format!(
+                        "você precisa de **5 pontos de ação** para viajar até **{}**!",
+                        region
+                    ),
+                )
+                .add_emoji_prefix(emojis::ERROR)
+                .set_ephemeral(),
+            )
+            .await?;
+        return Ok(());
+    }
+
+    let price = if character.visited_regions.contains(region) {
+        region.data().after_travel_price
+    } else {
+        region.data().first_travel_price
+    };
+
+    if character.orbs < price {
+        int_ctx
+            .reply(
+                Response::new_user_reply(
+                    &author,
+                    format!(
+                        "você precisa de **{} {} orbs ** para viajar até **{}**!",
+                        emojis::ORB,
+                        price,
+                        region
+                    ),
+                )
+                .add_emoji_prefix(emojis::ERROR)
+                .set_ephemeral(),
+            )
+            .await?;
+        return Ok(());
+    }
 
     let buttons = buttons
         .into_iter()
@@ -115,60 +206,19 @@ pub async fn travel(mut ctx: CommandContext) -> anyhow::Result<()> {
         })
         .collect::<Vec<_>>();
 
-    ctx.update_message(
-        Response::default().set_components(vec![ActionRowBuilder::new().add_buttons(buttons)]),
-    )
-    .await
-    .ok();
-
-    let Some(region) = regions.iter().find(|r| r.to_string() == data.custom_id) else {
-        return Ok(());
-    };
-
-    if character.action_points < 5 {
-        ctx.send(
-            Response::new_user_reply(
-                &author,
-                format!(
-                    "você precisa de **5 pontos de ação** para viajar até **{}**!",
-                    region
-                ),
-            )
-            .add_emoji_prefix(emojis::ERROR),
+    int_ctx
+        .update_message(
+            Response::default().set_components(vec![ActionRowBuilder::new().add_buttons(buttons)]),
         )
-        .await?;
-        return Ok(());
-    }
-
-    let price = if visited_regions.contains(&region) {
-        region.data().after_travel_price
-    } else {
-        region.data().first_travel_price
-    };
-
-    if character.orbs < price {
-        ctx.send(
-            Response::new_user_reply(
-                &author,
-                format!(
-                    "você precisa de **{} {} orbs ** para viajar até **{}**!",
-                    emojis::ORB,
-                    price,
-                    region
-                ),
-            )
-            .add_emoji_prefix(emojis::ERROR),
-        )
-        .await?;
-        return Ok(());
-    }
+        .await
+        .ok();
 
     character.action_points -= 5;
     character.remove_orbs(price);
 
     let mut travel_idle_note = String::new();
     if character.active_idle.is_some() {
-        let mut account = ctx
+        let mut account = int_ctx
             .db()
             .accounts()
             .get_or_create_by_user(&author.id.to_string())
@@ -182,7 +232,7 @@ pub async fn travel(mut ctx: CommandContext) -> anyhow::Result<()> {
                 new_region: new_core_region,
             },
         )?;
-        ctx.db().accounts().save(account).await?;
+        int_ctx.db().accounts().save(account).await?;
 
         match &report.stop_reason {
             Some(etheris_core::IdleStopReason::BiomeIncompatible { .. }) => {
@@ -235,7 +285,7 @@ pub async fn travel(mut ctx: CommandContext) -> anyhow::Result<()> {
 
     let mut travel_quest_note = String::new();
     if !character.quests.active_entries().is_empty() {
-        let mut account = ctx
+        let mut account = int_ctx
             .db()
             .accounts()
             .get_or_create_by_user(&author.id.to_string())
@@ -247,7 +297,7 @@ pub async fn travel(mut ctx: CommandContext) -> anyhow::Result<()> {
             chrono::Utc::now(),
         );
         if !updates.is_empty() {
-            ctx.db().accounts().save(account).await?;
+            int_ctx.db().accounts().save(account).await?;
             for upd in updates {
                 if let Some(ref rep) = upd.completed {
                     travel_quest_note.push_str(&format!(
@@ -266,19 +316,24 @@ pub async fn travel(mut ctx: CommandContext) -> anyhow::Result<()> {
         }
     }
 
-    ctx.db().characters().save(character).await?;
+    int_ctx.db().characters().save(character).await?;
 
-    ctx.send(
-        Response::new_user_reply(
-            &author,
-            format!(
-                "você viajou até **{}**!{travel_idle_note}{travel_quest_note}",
-                region
-            ),
+    int_ctx
+        .send(
+            Response::new_user_reply(
+                &author,
+                format!(
+                    "você viajou até **{}**!{travel_idle_note}{travel_quest_note}",
+                    region
+                ),
+            )
+            .add_emoji_prefix(format!(
+                "{} {}",
+                region.kind().emoji_str(),
+                emojis::SUCCESS
+            )),
         )
-        .add_emoji_prefix(format!("{} {}", region.kind().emoji_str(), emojis::SUCCESS)),
-    )
-    .await?;
+        .await?;
 
     Ok(())
 }

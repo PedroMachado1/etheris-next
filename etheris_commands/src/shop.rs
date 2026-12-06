@@ -25,7 +25,7 @@ pub async fn shop(mut ctx: CommandContext) -> anyhow::Result<()> {
     let items: Vec<ShopItem> = city.shop_items;
     let shop = Shop::new(format!("{} Shop", region), None, items);
 
-    shop.prompt(author, &mut ctx).await?;
+    shop.prompt_background(author, ctx, Some(region)).await?;
 
     Ok(())
 }

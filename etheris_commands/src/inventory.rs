@@ -16,62 +16,94 @@ pub async fn inventory(mut ctx: CommandContext) -> anyhow::Result<()> {
     let author = ctx.author().await?;
     let character = parse_user_character!(ctx, author);
 
-    let mut inventory = &character.inventory;
     let mut is_battle_inventory = false;
 
-    let mut pages = generate_inventory_pages(&author, inventory, is_battle_inventory, &character);
+    let mut pages = generate_inventory_pages(
+        &author,
+        &character.inventory,
+        is_battle_inventory,
+        &character,
+    );
     let mut page = 0;
 
-    let rows = generate_rows(is_battle_inventory, inventory.is_empty());
+    let rows = generate_rows(is_battle_inventory, character.inventory.is_empty());
     let message = ctx
         .send(Response::from(pages[page].clone()).set_components(rows))
         .await?;
 
-    let stream = ctx.watcher.create_component_stream(
-        message.id,
-        move |interaction| interaction.author_id() == Some(author.id),
-        WatcherOptions {
-            timeout: Duration::from_secs(500),
-        },
-    );
+    let message_id = message.id;
+    let author_id = author.id;
 
-    tokio::pin!(stream);
+    tokio::spawn(async move {
+        let stream = ctx.watcher.create_component_stream(
+            message_id,
+            move |interaction| interaction.author_id() == Some(author_id),
+            WatcherOptions {
+                timeout: Duration::from_secs(500),
+            },
+        );
 
-    while let Some(Ok(interaction)) = stream.next().await {
-        let data = interaction.parse_message_component_data()?;
+        tokio::pin!(stream);
 
-        let mut ctx = CommandContext::from_with_interaction(&ctx, interaction.into());
-
-        if data.custom_id == "change_inventory" {
-            is_battle_inventory = !is_battle_inventory;
-            inventory = if is_battle_inventory {
-                &character.battle_inventory
-            } else {
-                &character.inventory
+        while let Some(Ok(interaction)) = stream.next().await {
+            let data = match interaction.parse_message_component_data() {
+                Ok(data) => data,
+                Err(err) => {
+                    tracing::warn!(error = %err, "Failed to parse inventory component interaction");
+                    break;
+                }
             };
-            pages = generate_inventory_pages(&author, inventory, is_battle_inventory, &character);
-            page = 0;
 
-            ctx.update_message(
-                Response::from(pages[page].clone())
-                    .set_components(generate_rows(is_battle_inventory, inventory.is_empty())),
-            )
-            .await?;
-            continue;
+            let mut int_ctx = CommandContext::from_with_interaction(&ctx, interaction.into());
+
+            if data.custom_id == "change_inventory" {
+                is_battle_inventory = !is_battle_inventory;
+                let inventory = if is_battle_inventory {
+                    &character.battle_inventory
+                } else {
+                    &character.inventory
+                };
+                pages =
+                    generate_inventory_pages(&author, inventory, is_battle_inventory, &character);
+                page = 0;
+
+                if let Err(err) =
+                    int_ctx
+                        .update_message(Response::from(pages[page].clone()).set_components(
+                            generate_rows(is_battle_inventory, inventory.is_empty()),
+                        ))
+                        .await
+                {
+                    tracing::warn!(error = %err, "Failed to update inventory mode");
+                    break;
+                }
+                continue;
+            }
+
+            let is_empty = if is_battle_inventory {
+                character.battle_inventory.is_empty()
+            } else {
+                character.inventory.is_empty()
+            };
+
+            if data.custom_id == "previous" {
+                page = if page == 0 { pages.len() - 1 } else { page - 1 };
+            } else if data.custom_id == "next" {
+                page = (page + 1) % pages.len();
+            }
+
+            if let Err(err) = int_ctx
+                .update_message(
+                    Response::from(pages[page].clone())
+                        .set_components(generate_rows(is_battle_inventory, is_empty)),
+                )
+                .await
+            {
+                tracing::warn!(error = %err, "Failed to update inventory page");
+                break;
+            }
         }
-
-        if data.custom_id == "previous" {
-            page = if page == 0 { pages.len() - 1 } else { page - 1 };
-        } else if data.custom_id == "next" {
-            page = (page + 1) % pages.len();
-        }
-
-        ctx.update_message(
-            Response::from(pages[page].clone())
-                .set_components(generate_rows(is_battle_inventory, inventory.is_empty())),
-        )
-        .await?;
-    }
+    });
 
     Ok(())
 }
