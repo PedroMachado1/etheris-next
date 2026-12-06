@@ -300,12 +300,12 @@ pub fn default_anomalies_for_boss(boss_key: &str) -> &'static [BattleAnomaly] {
 
 pub fn default_barrier_for_boss(boss_key: &str) -> i32 {
     match boss_key {
-        "garhyan" => 180,
+        "garhyan" => 160,
         "agorath" => 280,
         "orsinium" => 450,
-        "ethria" => 380,
+        "ethria" => 550,
         "microlord_diabolius" => 650,
-        "macrolord_vastorrant" => 900,
+        "macrolord_vastorrant" => 1050,
         _ => 0,
     }
 }

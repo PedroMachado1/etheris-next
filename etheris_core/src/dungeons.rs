@@ -63,7 +63,7 @@ pub const ALL_DUNGEONS: &[DungeonDefinition] = &[
             DungeonWaveDef {
                 name: "Trono de Garhyan (Boss)",
                 enemy_ids: &["garhyan"],
-                boss_barrier_override: 180,
+                boss_barrier_override: 160,
             },
         ],
         chest_orbs: (250, 450),
@@ -191,7 +191,7 @@ pub const ALL_DUNGEONS: &[DungeonDefinition] = &[
         emoji: "🧊",
         tier: 4,
         region: RegionId::Icefields,
-        recommended_pl: 380,
+        recommended_pl: 400,
         ap_cost: 3,
         anomaly: BattleAnomaly::FrostbiteAura,
         waves: &[
@@ -273,7 +273,7 @@ pub const ALL_DUNGEONS: &[DungeonDefinition] = &[
             DungeonWaveDef {
                 name: "Coração do Abismo (Boss)",
                 enemy_ids: &["macrolord_vastorrant"],
-                boss_barrier_override: 900,
+                boss_barrier_override: 1050,
             },
         ],
         chest_orbs: (1800, 2800),

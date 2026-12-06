@@ -266,7 +266,7 @@ struct SimBuildArchetype {
     snapshot: PlayerCombatSnapshot,
 }
 
-fn build_archetypes() -> [SimBuildArchetype; 4] {
+fn build_archetypes() -> [SimBuildArchetype; 5] {
     [
         SimBuildArchetype {
             name: "Iniciante (T1)",
@@ -306,6 +306,27 @@ fn build_archetypes() -> [SimBuildArchetype; 4] {
                 ether_regen_per_turn: 4,
                 active_blessings: vec![],
                 anomaly_protections: vec![BattleAnomaly::ToxicMiasma],
+                has_lifesteal_pct: 0,
+                turn_resistance_regen: 0,
+            },
+        },
+        SimBuildArchetype {
+            name: "Campeão (T3 +3)",
+            food_item_id: "vital_tonic",
+            food_heal_amount: 125,
+            snapshot: PlayerCombatSnapshot {
+                combat_style: CombatStyle::Ranged,
+                style_level: 32,
+                attack_power: 130,
+                defense: 48,
+                damage_reduction_pct: 16,
+                crit_chance_pct: 14,
+                max_resistance: 400,
+                max_vitality: 110,
+                max_ether: 110,
+                ether_regen_per_turn: 6,
+                active_blessings: vec![],
+                anomaly_protections: vec![BattleAnomaly::ToxicMiasma, BattleAnomaly::ScorchingHeat],
                 has_lifesteal_pct: 0,
                 turn_resistance_regen: 0,
             },
@@ -384,8 +405,8 @@ const BOSS_SPECS: &[BossSpec] = &[
         dungeon_tier: 1,
         recommended_pl: 60,
         combat_style: CombatStyle::Ether,
-        resistance: 680,
-        vitality: 180,
+        resistance: 560,
+        vitality: 160,
         strength: 28,
         intelligence: 52,
         potential_mult: 1.5,
@@ -430,12 +451,12 @@ const BOSS_SPECS: &[BossSpec] = &[
         boss_name: "Ethria",
         dungeon_id: "evento_templo",
         dungeon_tier: 4,
-        recommended_pl: 400,
+        recommended_pl: 340,
         combat_style: CombatStyle::Ether,
-        resistance: 1210,
-        vitality: 312,
-        strength: 47,
-        intelligence: 139,
+        resistance: 1850,
+        vitality: 520,
+        strength: 62,
+        intelligence: 145,
         potential_mult: 1.5,
         defense: 32,
         orbs_range: (750, 1100),
@@ -446,10 +467,10 @@ const BOSS_SPECS: &[BossSpec] = &[
         boss_name: "Microlorde Diabolius",
         dungeon_id: "glacial_sanctum",
         dungeon_tier: 4,
-        recommended_pl: 380,
+        recommended_pl: 400,
         combat_style: CombatStyle::Ether,
-        resistance: 2931,
-        vitality: 421,
+        resistance: 2350,
+        vitality: 500,
         strength: 28,
         intelligence: 160,
         potential_mult: 1.0,
@@ -464,9 +485,9 @@ const BOSS_SPECS: &[BossSpec] = &[
         dungeon_tier: 5,
         recommended_pl: 550,
         combat_style: CombatStyle::Melee,
-        resistance: 1750,
-        vitality: 1199,
-        strength: 190,
+        resistance: 2450,
+        vitality: 1350,
+        strength: 165,
         intelligence: 115,
         potential_mult: 2.0,
         defense: 48,
@@ -608,7 +629,7 @@ pub fn simulate_autofarm_matrix() -> Vec<AutoFarmScenarioReport> {
         85,
         8,
         2,
-        (10, 15),
+        (5, 9),
         (20, 40),
     );
     let bandit = regular_target_snapshot(
@@ -618,7 +639,7 @@ pub fn simulate_autofarm_matrix() -> Vec<AutoFarmScenarioReport> {
         105,
         14,
         4,
-        (10, 20),
+        (14, 22),
         (20, 30),
     );
     let mud_golem = regular_target_snapshot(
@@ -628,7 +649,7 @@ pub fn simulate_autofarm_matrix() -> Vec<AutoFarmScenarioReport> {
         375,
         35,
         12,
-        (25, 50),
+        (45, 60),
         (50, 80),
     );
     let garhyan = boss_target_snapshot(&BOSS_SPECS[0]);
@@ -641,8 +662,8 @@ pub fn simulate_autofarm_matrix() -> Vec<AutoFarmScenarioReport> {
         (&archetypes[0], &vastorrant),
         (&archetypes[1], &mud_golem),
         (&archetypes[1], &garhyan),
-        (&archetypes[2], &orsinium),
-        (&archetypes[3], &vastorrant),
+        (&archetypes[3], &orsinium),
+        (&archetypes[4], &vastorrant),
     ];
 
     pairs
@@ -677,12 +698,7 @@ pub fn simulate_boss_and_dungeon_scaling() -> Vec<BossScalingSummary> {
         .iter()
         .map(|spec| {
             let target = boss_target_snapshot(spec);
-            let build_idx = match spec.dungeon_tier {
-                1 => 0,
-                2 | 3 => 1,
-                4 => 2,
-                _ => 3,
-            };
+            let build_idx = (spec.dungeon_tier as usize).saturating_sub(1).min(4);
             let metrics = compute_autofarm_metrics(&archetypes[build_idx].snapshot, &target);
             let chest_avg_orbs = get_dungeon(spec.dungeon_id)
                 .map(|d| (d.chest_orbs.0 + d.chest_orbs.1) / 2)
@@ -756,6 +772,15 @@ pub fn run_full_balance_simulation() -> BalanceReport {
             warnings.push(format!(
                 "Boss '{}' sem RelicTemplate definido",
                 boss.boss_key
+            ));
+        }
+    }
+
+    for pair in bosses.windows(2) {
+        if pair[1].effective_hp <= pair[0].effective_hp {
+            warnings.push(format!(
+                "HP efetivo dos bosses fora de ordem: {} ({}) vs {} ({})",
+                pair[0].boss_key, pair[0].effective_hp, pair[1].boss_key, pair[1].effective_hp
             ));
         }
     }
@@ -932,5 +957,52 @@ mod tests {
             assert!(boss.effective_hp > 0);
             assert!(boss.estimated_attack > 0);
         }
+    }
+
+    #[test]
+    fn test_boss_effective_hp_scales_strictly_across_six_bosses() {
+        let bosses = simulate_boss_and_dungeon_scaling();
+        assert_eq!(bosses.len(), 6);
+        for pair in bosses.windows(2) {
+            assert!(
+                pair[1].effective_hp > pair[0].effective_hp,
+                "expected {} ({}) > {} ({})",
+                pair[1].boss_key,
+                pair[1].effective_hp,
+                pair[0].boss_key,
+                pair[0].effective_hp
+            );
+        }
+    }
+
+    #[test]
+    fn test_autofarm_orbs_per_hour_scales_up_from_rat_to_mid_and_endgame() {
+        let report = run_full_balance_simulation();
+        assert!(
+            report.warnings.is_empty(),
+            "unexpected balance warnings: {:?}",
+            report.warnings
+        );
+
+        let find = |target: &str| {
+            report
+                .autofarm_matrix
+                .iter()
+                .find(|r| r.target_name == target && r.safe_mode_kills_12h > 0)
+                .unwrap_or_else(|| panic!("missing active scenario for {target}"))
+        };
+
+        let rat = find("Rato Gigante");
+        let bandit = find("Bandido Novato");
+        let mud = find("Golem de Lama");
+        let garhyan = find("Garhyan");
+        let orsinium = find("Orsinium");
+        let vastorrant = find("Macrolorde Vastorránt");
+
+        assert!(bandit.safe_mode_orbs_per_hour > rat.safe_mode_orbs_per_hour);
+        assert!(mud.safe_mode_orbs_per_hour > rat.safe_mode_orbs_per_hour);
+        assert!(garhyan.safe_mode_orbs_per_hour > rat.safe_mode_orbs_per_hour);
+        assert!(orsinium.safe_mode_orbs_per_hour > garhyan.safe_mode_orbs_per_hour);
+        assert!(vastorrant.safe_mode_orbs_per_hour > orsinium.safe_mode_orbs_per_hour);
     }
 }

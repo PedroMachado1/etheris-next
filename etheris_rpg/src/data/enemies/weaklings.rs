@@ -25,7 +25,7 @@ make_enemy!(
         allies: None,
         skills: vec![SkillKind::Bite],
         drop: EnemyReward {
-            orbs: (10, 15),
+            orbs: (5, 9),
             xp: (20, 40),
             items: vec![EnemyRewardItem {
                 amount: (1, 1),
@@ -176,7 +176,7 @@ make_enemy!(
         allies: None,
         skills: vec![SkillKind::ImbuedPunch, SkillKind::Charge],
         drop: EnemyReward {
-            orbs: (10, 20),
+            orbs: (14, 22),
             xp: (20, 30),
             items: vec![
                 EnemyRewardItem {

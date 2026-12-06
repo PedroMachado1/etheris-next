@@ -363,13 +363,14 @@ pub fn compute_autofarm_metrics(
         .ceil()
         .max(1.0) as u32;
     let seconds_per_kill =
-        (turns_per_kill as u64 * 4 + (target.waves.saturating_sub(1) as u64 * 8)).clamp(12, 180);
+        (22 + turns_per_kill as u64 * 4 + (target.waves.saturating_sub(1) as u64 * 10))
+            .clamp(26, 240);
 
     let enemy_tri = target.combat_style.triangle_against(player.combat_style);
     let eff_def = player.defense.max(0) + if has_aegis { 12 } else { 0 };
     let eff_dr = (player.damage_reduction_pct + if has_aegis { 12 } else { 0 }).clamp(0, 75);
     let raw_enemy = (target.attack_power.max(4) as f64) * enemy_tri.damage_multiplier();
-    let after_def = (raw_enemy - (eff_def as f64) * 0.45).max(2.0);
+    let after_def = (raw_enemy - (eff_def as f64) * 0.55).max(2.0);
     let mitigated = (after_def * (1.0 - (eff_dr as f64) / 100.0)).max(1.0);
 
     let (enemy_avg_hit, enemy_max_hit) = if !anomaly_mitigated {
@@ -599,7 +600,8 @@ pub fn settle_autofarm_session(
                             break 'kills;
                         }
                     }
-                } else if *current_resistance <= safe_floor
+                } else if (*current_resistance <= safe_floor
+                    || *current_resistance <= metrics.enemy_avg_hit)
                     && session_snapshot.food_item_id.is_some()
                     && *food_stock > 0
                     && session_snapshot.food_heal_amount > 0
