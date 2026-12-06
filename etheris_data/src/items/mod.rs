@@ -235,4 +235,79 @@ mod tests {
         }
         assert_eq!(equipment::ALL_ITEMS.len(), 42);
     }
+
+    #[test]
+    fn test_revolution_items_and_ui_categories() {
+        let material_ids = [
+            "amelia_crown_shard",
+            "abnegation_veil_cloth",
+            "rift_essence",
+        ];
+        for id in material_ids {
+            let item = get_item(id).unwrap_or_else(|| panic!("Missing material item: {id}"));
+            assert!(item.stackable);
+            assert!(item.tags.contains(&ItemTag::Material));
+            assert_eq!(ui_category(&item), UiInventoryCategory::Apparel);
+        }
+
+        let consumable_ids = ["camp_ration", "cure_tonic", "party_elixir"];
+        for id in consumable_ids {
+            let item = get_item(id).unwrap_or_else(|| panic!("Missing consumable item: {id}"));
+            assert!(item.stackable);
+            assert!(item.tags.contains(&ItemTag::Consumable));
+            assert!(item.useable_in_battle());
+            assert_eq!(ui_category(&item), UiInventoryCategory::Potions);
+        }
+
+        for item in consumable::ALL_ITEMS {
+            assert_eq!(ui_category(item), UiInventoryCategory::Potions);
+        }
+        assert_eq!(
+            ui_category(&special::INTELLIGENCE_CRYSTAL),
+            UiInventoryCategory::Potions
+        );
+        assert_eq!(
+            ui_category(&special::INVIGORATING_CRYSTAL),
+            UiInventoryCategory::Potions
+        );
+
+        for item in cosmetic::ALL_ITEMS {
+            assert_eq!(ui_category(item), UiInventoryCategory::Apparel);
+        }
+
+        for item in equipment::ALL_ITEMS {
+            assert_ne!(
+                ui_category(item),
+                UiInventoryCategory::Potions,
+                "Equipment item '{}' must not map to Potions",
+                item.identifier
+            );
+        }
+
+        assert_eq!(
+            ui_category(&equipment::BRONZE_SWORD),
+            UiInventoryCategory::Weapons
+        );
+        assert_eq!(
+            ui_category(&equipment::ETHEREAL_STAFF),
+            UiInventoryCategory::Weapons
+        );
+        assert_eq!(ui_category(&tool::KATANA), UiInventoryCategory::Weapons);
+        assert_eq!(
+            ui_category(&equipment::STEEL_CHESTPLATE),
+            UiInventoryCategory::Armor
+        );
+        assert_eq!(
+            ui_category(&equipment::IRON_KITE_SHIELD),
+            UiInventoryCategory::Armor
+        );
+        assert_eq!(
+            ui_category(&equipment::ASTRAL_AMULET),
+            UiInventoryCategory::Apparel
+        );
+        assert_eq!(
+            ui_category(&equipment::GOLD_SIGNET),
+            UiInventoryCategory::Apparel
+        );
+    }
 }

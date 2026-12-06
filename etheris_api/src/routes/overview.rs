@@ -5,11 +5,12 @@ use axum::{
     Json,
 };
 use etheris_core::{
-    effective_offline_cap_hours, purchase_lineage_upgrade, FallenCharacterSummary,
-    LineageUpgradeKind, RelicInstance, MAX_RELIC_VAULT_SLOTS,
+    effective_offline_cap_hours, purchase_lineage_upgrade, AccountState, FactionId, FactionRank,
+    FallenCharacterSummary, LineageUpgradeKind, RelicInstance, MAX_FACTION_REPUTATION,
+    MAX_RELIC_VAULT_SLOTS, MIN_FACTION_REPUTATION,
 };
 use etheris_database::{
-    character_model::StatAttribute,
+    character_model::{CharacterModel, StatAttribute},
     equipment_service::{deposit_relic_to_vault, withdraw_relic_from_vault},
     idle_service::world_region_to_core,
 };
@@ -41,6 +42,23 @@ pub struct EventLogEntryDto {
 }
 
 #[derive(Serialize)]
+pub struct FactionStandingDto {
+    pub id: &'static str,
+    pub display_name: &'static str,
+    pub emoji: &'static str,
+    pub description: &'static str,
+    pub headquarters_region: String,
+    pub reputation: i32,
+    pub min_reputation: i32,
+    pub max_reputation: i32,
+    pub rank: FactionRank,
+    pub rank_label: &'static str,
+    pub discount_multiplier: f64,
+    pub pledged: bool,
+    pub rival_name: Option<String>,
+}
+
+#[derive(Serialize)]
 pub struct AccountOverviewDto {
     pub generation: u32,
     pub lineage_points: u64,
@@ -53,9 +71,12 @@ pub struct AccountOverviewDto {
     pub relic_vault: Vec<RelicInstance>,
     pub fallen_characters: Vec<FallenCharacterSummary>,
     pub event_log: Vec<EventLogEntryDto>,
+    pub factions: Vec<FactionStandingDto>,
+    pub pledged_faction: Option<&'static str>,
+    pub unlocked_endings: Vec<&'static str>,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 pub struct StatAttributeDto {
     pub value: i32,
     pub max: i32,
@@ -63,6 +84,15 @@ pub struct StatAttributeDto {
 
 impl From<StatAttribute> for StatAttributeDto {
     fn from(value: StatAttribute) -> Self {
+        Self {
+            value: value.value,
+            max: value.max,
+        }
+    }
+}
+
+impl From<etheris_common::Attribute> for StatAttributeDto {
+    fn from(value: etheris_common::Attribute) -> Self {
         Self {
             value: value.value,
             max: value.max,
@@ -110,6 +140,109 @@ fn upgrade_key(kind: LineageUpgradeKind) -> &'static str {
     }
 }
 
+pub fn build_factions_standing_dtos(account: &AccountState) -> Vec<FactionStandingDto> {
+    FactionId::ALL
+        .iter()
+        .copied()
+        .map(|faction| {
+            let reputation = account.factions.reputation(faction);
+            let rank = account.factions.rank(faction);
+            FactionStandingDto {
+                id: faction.key(),
+                display_name: faction.display_name(),
+                emoji: faction.emoji(),
+                description: faction.description(),
+                headquarters_region: faction.headquarters().display_name().to_string(),
+                reputation,
+                min_reputation: MIN_FACTION_REPUTATION,
+                max_reputation: MAX_FACTION_REPUTATION,
+                rank,
+                rank_label: rank.display_name(),
+                discount_multiplier: rank.shop_discount_multiplier(),
+                pledged: account.factions.pledged_faction == Some(faction),
+                rival_name: faction.rival().map(|r| r.display_name().to_string()),
+            }
+        })
+        .collect()
+}
+
+pub fn build_account_overview_dto(account: &AccountState) -> AccountOverviewDto {
+    let upgrades = LineageUpgradeKind::ALL
+        .iter()
+        .copied()
+        .map(|kind| LineageUpgradeDto {
+            key: upgrade_key(kind),
+            display_name: kind.display_name(),
+            emoji: kind.emoji(),
+            description: kind.description(),
+            current_rank: kind.current_rank(&account.lineage_bonuses),
+            max_rank: kind.max_rank(),
+            next_cost: kind.next_cost(&account.lineage_bonuses),
+        })
+        .collect();
+
+    let event_log = account
+        .event_log
+        .entries()
+        .iter()
+        .rev()
+        .map(|entry| EventLogEntryDto {
+            timestamp: entry.timestamp,
+            kind: entry.kind.to_string(),
+            message: entry.message.clone(),
+        })
+        .collect();
+
+    let factions = build_factions_standing_dtos(account);
+    let pledged_faction = account.factions.pledged_faction.map(|f| f.key());
+    let unlocked_endings = account.unlocked_endings.iter().map(|e| e.key()).collect();
+
+    AccountOverviewDto {
+        generation: account.generation,
+        lineage_points: account.lineage_points,
+        extra_offline_hours: account.lineage_bonuses.extra_offline_hours,
+        xp_multiplier_bonus: account.lineage_bonuses.xp_multiplier_bonus,
+        starting_orbs: account.lineage_bonuses.starting_orbs,
+        offline_cap_hours: effective_offline_cap_hours(account),
+        max_relic_vault_slots: MAX_RELIC_VAULT_SLOTS,
+        upgrades,
+        relic_vault: account.relic_vault.clone(),
+        fallen_characters: account.fallen_characters.iter().rev().cloned().collect(),
+        event_log,
+        factions,
+        pledged_faction,
+        unlocked_endings,
+    }
+}
+
+pub fn build_character_overview_dto(ch: &CharacterModel) -> CharacterOverviewDto {
+    let core_region = world_region_to_core(ch.region);
+    CharacterOverviewDto {
+        id: ch.id.to_hex(),
+        name: ch.name.clone(),
+        generation: ch.generation,
+        pl: ch.pl,
+        orbs: ch.orbs,
+        age: ch.age(),
+        region: format!("{:?}", ch.region),
+        region_name: core_region.display_name().to_string(),
+        biome_name: core_region.biome().display_name().to_string(),
+        action_points: ch.action_points,
+        max_action_points: ch.max_action_points,
+        resistance: ch.stats.resistance.into(),
+        vitality: ch.stats.vitality.into(),
+        ether: ch.stats.ether.into(),
+        strength_level: ch.stats.strength_level,
+        health_level: ch.stats.health_level,
+        intelligence_level: ch.stats.intelligence_level,
+        knowledge_points: ch.knowledge_points,
+        relic_bag: ch.relic_bag.clone(),
+        has_active_idle: ch.active_idle.is_some(),
+        has_active_autofarm: ch.active_autofarm.is_some(),
+        version: ch.version,
+    }
+}
+
 pub async fn get_overview(
     State(state): State<AppState>,
     AuthUser(user): AuthUser,
@@ -127,80 +260,8 @@ pub async fn get_overview(
         .await
         .map_err(map_db_error)?;
 
-    let upgrades = LineageUpgradeKind::ALL
-        .iter()
-        .copied()
-        .map(|kind| LineageUpgradeDto {
-            key: upgrade_key(kind),
-            display_name: kind.display_name(),
-            emoji: kind.emoji(),
-            description: kind.description(),
-            current_rank: kind.current_rank(&account.state.lineage_bonuses),
-            max_rank: kind.max_rank(),
-            next_cost: kind.next_cost(&account.state.lineage_bonuses),
-        })
-        .collect();
-
-    let event_log = account
-        .state
-        .event_log
-        .entries()
-        .iter()
-        .rev()
-        .map(|entry| EventLogEntryDto {
-            timestamp: entry.timestamp,
-            kind: entry.kind.to_string(),
-            message: entry.message.clone(),
-        })
-        .collect();
-
-    let account_dto = AccountOverviewDto {
-        generation: account.state.generation,
-        lineage_points: account.state.lineage_points,
-        extra_offline_hours: account.state.lineage_bonuses.extra_offline_hours,
-        xp_multiplier_bonus: account.state.lineage_bonuses.xp_multiplier_bonus,
-        starting_orbs: account.state.lineage_bonuses.starting_orbs,
-        offline_cap_hours: effective_offline_cap_hours(&account.state),
-        max_relic_vault_slots: MAX_RELIC_VAULT_SLOTS,
-        upgrades,
-        relic_vault: account.state.relic_vault.clone(),
-        fallen_characters: account
-            .state
-            .fallen_characters
-            .iter()
-            .rev()
-            .cloned()
-            .collect(),
-        event_log,
-    };
-
-    let character_dto = character_opt.map(|ch| {
-        let core_region = world_region_to_core(ch.region);
-        CharacterOverviewDto {
-            id: ch.id.to_hex(),
-            name: ch.name.clone(),
-            generation: ch.generation,
-            pl: ch.pl,
-            orbs: ch.orbs,
-            age: ch.age(),
-            region: format!("{:?}", ch.region),
-            region_name: core_region.display_name().to_string(),
-            biome_name: core_region.biome().display_name().to_string(),
-            action_points: ch.action_points,
-            max_action_points: ch.max_action_points,
-            resistance: ch.stats.resistance.into(),
-            vitality: ch.stats.vitality.into(),
-            ether: ch.stats.ether.into(),
-            strength_level: ch.stats.strength_level,
-            health_level: ch.stats.health_level,
-            intelligence_level: ch.stats.intelligence_level,
-            knowledge_points: ch.knowledge_points,
-            relic_bag: ch.relic_bag.clone(),
-            has_active_idle: ch.active_idle.is_some(),
-            has_active_autofarm: ch.active_autofarm.is_some(),
-            version: ch.version,
-        }
-    });
+    let account_dto = build_account_overview_dto(&account.state);
+    let character_dto = character_opt.as_ref().map(build_character_overview_dto);
 
     Ok(Json(OverviewResponse {
         account: account_dto,

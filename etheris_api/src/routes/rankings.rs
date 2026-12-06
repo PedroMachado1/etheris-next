@@ -3,8 +3,9 @@ use axum::{
     Json,
 };
 use etheris_common::clear_string;
+use etheris_core::RegionId;
 use etheris_data::world::regions::WorldRegion;
-use etheris_database::character_model::CharacterModel;
+use etheris_database::{character_model::CharacterModel, idle_service::core_region_to_world};
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -12,34 +13,21 @@ use crate::{
     state::AppState,
 };
 
-const ALL_WORLD_REGIONS: [WorldRegion; 15] = [
-    WorldRegion::Greenagis,
-    WorldRegion::Emerelis,
-    WorldRegion::Gloomwood,
-    WorldRegion::Metrolis,
-    WorldRegion::Mudland,
-    WorldRegion::Murkswamp,
-    WorldRegion::Sunreach,
-    WorldRegion::Tenypt,
-    WorldRegion::Ethergrove,
-    WorldRegion::Starbreeze,
-    WorldRegion::Icefields,
-    WorldRegion::SwordTown,
-    WorldRegion::Sandywater,
-    WorldRegion::Midgrass,
-    WorldRegion::Wornpeaks,
-];
-
 fn region_key(region: WorldRegion) -> String {
     clear_string(&region.to_string()).replace(' ', "_")
 }
 
 fn parse_region_filter(raw: &str) -> Option<WorldRegion> {
     let norm = clear_string(raw.trim()).replace(['-', ' '], "_");
-    ALL_WORLD_REGIONS.into_iter().find(|&r| {
-        region_key(r) == norm
-            || clear_string(&r.to_string()).replace(' ', "") == norm.replace('_', "")
-    })
+    WorldRegion::LIST
+        .iter()
+        .copied()
+        .find(|&r| {
+            region_key(r) == norm
+                || clear_string(&r.to_string()).replace(' ', "") == norm.replace('_', "")
+                || clear_string(&format!("{r:?}")) == norm.replace('_', "")
+        })
+        .or_else(|| RegionId::from_str_flexible(raw).map(core_region_to_world))
 }
 
 #[derive(Deserialize)]
@@ -140,7 +128,7 @@ pub async fn get_rankings(
         key: "global".to_string(),
         label: "Global".to_string(),
     }];
-    for r in ALL_WORLD_REGIONS {
+    for &r in WorldRegion::LIST.iter() {
         available_regions.push(RegionOptionDto {
             key: region_key(r),
             label: r.to_string(),

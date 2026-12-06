@@ -26,6 +26,9 @@ pub enum WorldRegion {
     Sandywater,
     Midgrass,
     Wornpeaks,
+    AmeliaCitadel,
+    AbnegationVeil,
+    PrimordialRift,
 }
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -39,6 +42,8 @@ pub enum RegionKind {
     Mountains,
     Savannah,
     Tundra,
+    Citadel,
+    Rift,
 }
 
 impl Display for RegionKind {
@@ -53,6 +58,8 @@ impl Display for RegionKind {
             Self::Mountains => f.write_str("Montanhas"),
             Self::Savannah => f.write_str("Savana"),
             Self::Tundra => f.write_str("Tundra"),
+            Self::Citadel => f.write_str("Cidadela"),
+            Self::Rift => f.write_str("Fenda Etérea"),
         }
     }
 }
@@ -69,6 +76,8 @@ impl RegionKind {
             Self::Mountains => "⛰️",
             Self::Savannah => "🌳",
             Self::Tundra => "🌫️",
+            Self::Citadel => "🏛️",
+            Self::Rift => "🌀",
         }
     }
 }
@@ -99,6 +108,9 @@ impl Display for WorldRegion {
             Self::Midgrass => f.write_str("Midgrass"),
             Self::Wornpeaks => f.write_str("Wornpeaks"),
             Self::Icefields => f.write_str("Icefields"),
+            Self::AmeliaCitadel => f.write_str("Cidadela de Amelia"),
+            Self::AbnegationVeil => f.write_str("Véu da Abnegação"),
+            Self::PrimordialRift => f.write_str("Fenda Primordial"),
         }
     }
 }
@@ -198,6 +210,21 @@ impl WorldRegion {
                 kind: RegionKind::Tundra,
                 first_travel_price: 3000,
                 after_travel_price: 600,
+            },
+            Self::AmeliaCitadel => RegionData {
+                kind: RegionKind::Citadel,
+                first_travel_price: 4500,
+                after_travel_price: 1200,
+            },
+            Self::AbnegationVeil => RegionData {
+                kind: RegionKind::Rift,
+                first_travel_price: 5200,
+                after_travel_price: 1500,
+            },
+            Self::PrimordialRift => RegionData {
+                kind: RegionKind::Rift,
+                first_travel_price: 6500,
+                after_travel_price: 1800,
             },
         }
     }
@@ -329,13 +356,34 @@ impl WorldRegion {
                 up: Some(Sandywater),
                 left: None,
                 right: Some(Ethergrove),
-                down: None,
+                down: Some(AmeliaCitadel),
             },
 
             Icefields => RegionNeighbors {
                 up: Some(Starbreeze),
                 left: Some(Metrolis),
                 right: None,
+                down: Some(AbnegationVeil),
+            },
+
+            AmeliaCitadel => RegionNeighbors {
+                up: Some(Wornpeaks),
+                left: None,
+                right: Some(PrimordialRift),
+                down: None,
+            },
+
+            AbnegationVeil => RegionNeighbors {
+                up: Some(Icefields),
+                left: Some(PrimordialRift),
+                right: None,
+                down: None,
+            },
+
+            PrimordialRift => RegionNeighbors {
+                up: None,
+                left: Some(AmeliaCitadel),
+                right: Some(AbnegationVeil),
                 down: None,
             },
         }
@@ -344,6 +392,8 @@ impl WorldRegion {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::{HashSet, VecDeque};
+
     use super::*;
 
     fn check_neighbors_consistency(
@@ -354,21 +404,28 @@ mod tests {
         opposite_direction_str: &str,
     ) {
         if let Some(neighbor_region) = direction_fn(&region.neighbors()) {
-            if let Some(neighbor_opposite_region) =
-                opposite_direction_fn(&neighbor_region.neighbors())
-            {
-                assert_eq!(
-                    region,
-                    neighbor_opposite_region,
-                    "Invalid neighbor relationship: {} {} is {}, but {} {} is not {}",
-                    region,
-                    direction_str,
-                    neighbor_region,
-                    neighbor_region,
-                    opposite_direction_str,
-                    region
-                );
-            }
+            let neighbor_opposite_region = opposite_direction_fn(&neighbor_region.neighbors())
+                .unwrap_or_else(|| {
+                    panic!(
+                        "Asymmetric neighbor relationship: {} {} is {}, but {} {} is None",
+                        region,
+                        direction_str,
+                        neighbor_region,
+                        neighbor_region,
+                        opposite_direction_str
+                    )
+                });
+            assert_eq!(
+                region,
+                neighbor_opposite_region,
+                "Invalid neighbor relationship: {} {} is {}, but {} {} is not {}",
+                region,
+                direction_str,
+                neighbor_region,
+                neighbor_region,
+                opposite_direction_str,
+                region
+            );
         }
     }
 
@@ -384,5 +441,36 @@ mod tests {
             check_neighbors_consistency(region, |n| n.up, |n| n.down, "up", "down");
             check_neighbors_consistency(region, |n| n.down, |n| n.up, "down", "up");
         }
+    }
+
+    #[test]
+    fn test_all_18_regions_connected_and_metadata() {
+        assert_eq!(WorldRegion::LIST.len(), 18);
+        assert_eq!(RegionKind::Citadel.to_string(), "Cidadela");
+        assert_eq!(RegionKind::Citadel.emoji_str(), "🏛️");
+        assert_eq!(RegionKind::Rift.to_string(), "Fenda Etérea");
+        assert_eq!(RegionKind::Rift.emoji_str(), "🌀");
+
+        assert_eq!(WorldRegion::AmeliaCitadel.to_string(), "Cidadela de Amelia");
+        assert_eq!(WorldRegion::AmeliaCitadel.kind(), RegionKind::Citadel);
+        assert_eq!(WorldRegion::AbnegationVeil.to_string(), "Véu da Abnegação");
+        assert_eq!(WorldRegion::AbnegationVeil.kind(), RegionKind::Rift);
+        assert_eq!(WorldRegion::PrimordialRift.to_string(), "Fenda Primordial");
+        assert_eq!(WorldRegion::PrimordialRift.kind(), RegionKind::Rift);
+
+        let mut visited = HashSet::new();
+        let mut queue = VecDeque::from([WorldRegion::Greenagis]);
+        while let Some(region) = queue.pop_front() {
+            if !visited.insert(region) {
+                continue;
+            }
+            let n = region.neighbors();
+            for next in [n.up, n.down, n.left, n.right].into_iter().flatten() {
+                if !visited.contains(&next) {
+                    queue.push_back(next);
+                }
+            }
+        }
+        assert_eq!(visited.len(), WorldRegion::LIST.len());
     }
 }

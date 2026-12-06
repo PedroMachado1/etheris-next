@@ -41,6 +41,10 @@ pub static ALL_EVENTS: Lazy<Vec<EventBuilder>> = Lazy::new(|| {
         bosses::diabolius::diabolius_rematch,
         bosses::vastorrant::vastorrant_first_encounter,
         bosses::vastorrant::vastorrant_rematch,
+        bosses::amelia_echo::amelia_echo_first_encounter,
+        bosses::amelia_echo::amelia_echo_rematch,
+        bosses::yiuricat::yiuricat_first_encounter,
+        bosses::yiuricat::yiuricat_rematch,
         // General
         basic::general::basic_general_rock_mining,
         basic::general::basic_general_big_rock_mining,
@@ -129,6 +133,13 @@ pub static ALL_EVENTS: Lazy<Vec<EventBuilder>> = Lazy::new(|| {
         basic::mountains::basic_mountain_avalanche_event,
         basic::mountains::basic_mountain_climber,
         basic::mountains::basic_mountain_abandoned_cabin,
+        // Endgame
+        basic::endgame::basic_amelia_citadel_exploration,
+        basic::endgame::basic_amelia_citadel_archive,
+        basic::endgame::basic_abnegation_veil_exploration,
+        basic::endgame::basic_abnegation_veil_altar_whisper,
+        basic::endgame::basic_primordial_rift_exploration,
+        basic::endgame::basic_primordial_rift_convergence,
         // Specific - Shredder
         shredder_basic::basic_shredder_first_encounter,
         shredder_basic::basic_shredder_robbery,
@@ -217,6 +228,8 @@ fn test_all_6_bosses_reachable_quest_enemies_exist_and_boss_balance() {
         "ethria_first_encounter",
         "diabolius_first_encounter",
         "vastorrant_first_encounter",
+        "amelia_echo_first_encounter",
+        "yiuricat_first_encounter",
     ] {
         assert!(
             event_ids.contains(&expected),

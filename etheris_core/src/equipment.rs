@@ -694,6 +694,47 @@ pub const ALL_RELIC_TEMPLATES: &[RelicTemplate] = &[
         },
         passive: RelicPassive::LifestealPct(18),
     },
+    RelicTemplate {
+        boss_key: "amelia_echo",
+        item_identifier: "relic_amelia_broken_crown",
+        display_name: "Coroa Partida de Amelia",
+        rarity: RelicRarity::Mythic,
+        slot: EquipmentSlot::Head,
+        stats: GearStats {
+            physical_attack: 22,
+            ether_attack: 36,
+            defense: 36,
+            damage_reduction_pct: 12,
+            resistance_bonus: 185,
+            vitality_bonus: 80,
+            ether_bonus: 85,
+            accuracy_bonus: 12,
+            crit_chance_pct: 12,
+            ..GearStats::ZERO
+        },
+        passive: RelicPassive::TurnResistanceRegen(26),
+    },
+    RelicTemplate {
+        boss_key: "yiuricat",
+        item_identifier: "relic_yiuricat_abnegation_mantle",
+        display_name: "Manto da Abnegação",
+        rarity: RelicRarity::Mythic,
+        slot: EquipmentSlot::Chest,
+        stats: GearStats {
+            physical_attack: 28,
+            ranged_attack: 28,
+            ether_attack: 44,
+            defense: 40,
+            damage_reduction_pct: 14,
+            resistance_bonus: 220,
+            vitality_bonus: 100,
+            ether_bonus: 110,
+            crit_chance_pct: 14,
+            ether_regen_bonus: 8,
+            ..GearStats::ZERO
+        },
+        passive: RelicPassive::ExecutionDamagePct(35),
+    },
 ];
 
 pub fn get_boss_relic_template(boss_key: &str) -> Option<&'static RelicTemplate> {
@@ -2614,7 +2655,7 @@ mod tests {
     }
 
     #[test]
-    fn test_boss_relics_cover_all_6_bosses_and_reject_refine_or_enchant() {
+    fn test_boss_relics_cover_all_8_bosses_and_reject_refine_or_enchant() {
         let boss_keys = [
             "garhyan",
             "agorath",
@@ -2622,8 +2663,10 @@ mod tests {
             "ethria",
             "microlord_diabolius",
             "macrolord_vastorrant",
+            "amelia_echo",
+            "yiuricat",
         ];
-        assert_eq!(ALL_RELIC_TEMPLATES.len(), 6);
+        assert_eq!(ALL_RELIC_TEMPLATES.len(), 8);
         let mut loadout = EquipmentLoadout::default();
 
         for (i, key) in boss_keys.iter().enumerate() {
@@ -2648,6 +2691,15 @@ mod tests {
         }
 
         assert_eq!(loadout.active_relic_passives().len(), 6);
+        let amelia = create_boss_relic("amelia_echo", "amelia_1".into()).unwrap();
+        assert_eq!(amelia.display_name, "Coroa Partida de Amelia");
+        assert_eq!(amelia.slot, EquipmentSlot::Head);
+        assert_eq!(amelia.rarity, RelicRarity::Mythic);
+
+        let yiuricat = create_boss_relic("yiuricat", "yiuricat_1".into()).unwrap();
+        assert_eq!(yiuricat.display_name, "Manto da Abnegação");
+        assert_eq!(yiuricat.slot, EquipmentSlot::Chest);
+        assert_eq!(yiuricat.rarity, RelicRarity::Mythic);
     }
 
     #[test]

@@ -1,5 +1,5 @@
 use bson::doc;
-use etheris_core::{record_character_death, DeathInheritanceReport, FallenCharacterSummary};
+use etheris_core::{record_character_death, DeathInheritanceReport};
 use mongodb::Collection;
 
 use crate::{
@@ -100,25 +100,7 @@ impl AccountCommands {
             .flat_map(|i| i.values.recipes())
             .collect();
 
-        let summary = FallenCharacterSummary {
-            character_id: character.id.to_hex(),
-            name: character.name.clone(),
-            generation: character.generation,
-            power_level: character.pl,
-            age: character.age(),
-            cause,
-            defeated_bosses: character
-                .defeated_bosses
-                .iter()
-                .map(|b| format!("{b:?}"))
-                .collect(),
-            died_at: character
-                .death_info
-                .as_ref()
-                .map(|d| d.date.0)
-                .unwrap_or_else(chrono::Utc::now),
-            points_awarded: 0,
-        };
+        let summary = character.to_party_echo_summary(cause);
 
         for attempt in 0..5 {
             let mut account = self.get_or_create_by_user(&character.user_id).await?;

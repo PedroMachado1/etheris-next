@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "style": "underkeep-dark-fantasy-pixel-art",
+  "scenes": {
+    "plains": "/assets/scenes/plains.png",
+    "forest": "/assets/scenes/forest.png",
+    "swamp": "/assets/scenes/swamp.png",
+    "savannah": "/assets/scenes/savannah.png",
+    "desert": "/assets/scenes/desert.png",
+    "mountains": "/assets/scenes/mountains.png",
+    "tundra": "/assets/scenes/tundra.png",
+    "ethereal_forest": "/assets/scenes/ethereal_forest.png",
+    "city": "/assets/scenes/city.png",
+    "dungeon_crypt": "/assets/scenes/dungeon_crypt.png",
+    "dungeon_rift": "/assets/scenes/dungeon_rift.png",
+    "citadel": "/assets/scenes/citadel.png"
+  },
+  "enemies": {
+    "garhyan": "/assets/enemies/garhyan.png",
+    "agorath": "/assets/enemies/agorath.png",
+    "orsinium": "/assets/enemies/orsinium.png",
+    "ethria": "/assets/enemies/ethria.png",
+    "diabolius": "/assets/enemies/diabolius.png",
+    "vastorrant": "/assets/enemies/vastorrant.png",
+    "amelia_echo": "/assets/enemies/amelia_echo.png",
+    "yiuricat": "/assets/enemies/yiuricat.png",
+    "beast": "/assets/enemies/beast.png",
+    "undead_skeleton": "/assets/enemies/undead_skeleton.png",
+    "bandit": "/assets/enemies/bandit.png",
+    "golem": "/assets/enemies/golem.png",
+    "elemental_ether": "/assets/enemies/elemental_ether.png",
+    "desert_mummy": "/assets/enemies/desert_mummy.png",
+    "frost_creature": "/assets/enemies/frost_creature.png",
+    "npc_merchant": "/assets/enemies/npc_merchant.png"
+  },
+  "portraits": {
+    "lyra_vanguard": "/assets/portraits/lyra_vanguard.png",
+    "kaelen_stalker": "/assets/portraits/kaelen_stalker.png",
+    "yvesa_arcanist": "/assets/portraits/yvesa_arcanist.png",
+    "drson_breaker": "/assets/portraits/drson_breaker.png",
+    "mirela_herbalist": "/assets/portraits/mirela_herbalist.png",
+    "tharek_nomad": "/assets/portraits/tharek_nomad.png",
+    "seraphina_knight": "/assets/portraits/seraphina_knight.png",
+    "nyx_apostate": "/assets/portraits/nyx_apostate.png"
+  }
+}

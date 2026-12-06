@@ -4,9 +4,13 @@ use etheris_core::{
     forgeable_equipment, get_equipment as get_equipment_def, refine_cost, EnchantCost,
     EnchantmentKind, EquipmentSlot, EquippedItem, GearStats, ProfessionKind, RefineCost,
 };
-use etheris_database::equipment_service::{
-    compare_item_with_loadout, effective_character_loadout, enchant_character_slot,
-    equip_character_item, forge_character_equipment, refine_character_slot, unequip_character_slot,
+use etheris_database::{
+    character_model::CharacterModel,
+    equipment_service::{
+        compare_item_with_loadout, effective_character_loadout, enchant_character_slot,
+        equip_character_item, forge_character_equipment, refine_character_slot,
+        unequip_character_slot,
+    },
 };
 use serde::{Deserialize, Serialize};
 
@@ -143,18 +147,10 @@ pub struct EquipmentOverviewResponse {
     pub enchantments: Vec<EnchantmentOptionDto>,
 }
 
-pub async fn get_equipment(
-    State(state): State<AppState>,
-    AuthUser(user): AuthUser,
-) -> Result<Json<EquipmentOverviewResponse>, ApiError> {
-    let character = require_alive_character(&state.db, &user.user_id).await?;
+pub fn build_equipment_slots_dto(character: &CharacterModel) -> Vec<EquipmentSlotDto> {
     let stock = character.inventory_stock_map();
-    let loadout = effective_character_loadout(&character);
-    let total_stats = loadout.total_stats();
-    let smithing_level = character.professions.level(ProfessionKind::Smithing);
-    let alchemy_level = character.professions.level(ProfessionKind::AlchemyCrafting);
-
-    let slots = EquipmentSlot::ALL
+    let loadout = effective_character_loadout(character);
+    EquipmentSlot::ALL
         .iter()
         .copied()
         .map(|slot| {
@@ -200,7 +196,20 @@ pub async fn get_equipment(
                 item,
             }
         })
-        .collect();
+        .collect()
+}
+
+pub async fn get_equipment(
+    State(state): State<AppState>,
+    AuthUser(user): AuthUser,
+) -> Result<Json<EquipmentOverviewResponse>, ApiError> {
+    let character = require_alive_character(&state.db, &user.user_id).await?;
+    let stock = character.inventory_stock_map();
+    let loadout = effective_character_loadout(&character);
+    let total_stats = loadout.total_stats();
+    let smithing_level = character.professions.level(ProfessionKind::Smithing);
+    let alchemy_level = character.professions.level(ProfessionKind::AlchemyCrafting);
+    let slots = build_equipment_slots_dto(&character);
 
     let mut inventory_gear = Vec::new();
     for relic in &character.relic_bag {

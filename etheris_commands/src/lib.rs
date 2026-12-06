@@ -25,6 +25,7 @@ mod adm;
 mod allocate;
 mod autofarm;
 mod battle;
+mod battle_session_ui;
 mod bencaos;
 mod bestiario;
 mod common;
@@ -33,10 +34,12 @@ mod craft;
 mod daily;
 mod deallocate;
 mod dungeon;
+mod endings;
 mod equip;
 mod equipment;
 mod event_log;
 mod explore;
+mod factions;
 mod forge;
 mod hunt;
 mod idle;
@@ -46,6 +49,7 @@ mod learn;
 mod lineage;
 mod mastery;
 mod meditate;
+mod party;
 mod professions;
 mod profile;
 mod quests;
@@ -123,6 +127,9 @@ pub static COMMANDS: Lazy<CommandMap> = Lazy::new(|| {
     register_command!(map, slayer::SlayerCommand);
     register_command!(map, quests::QuestsCommand);
     register_command!(map, bestiario::BestiarioCommand);
+    register_command!(map, party::PartyCommand);
+    register_command!(map, factions::FactionsCommand);
+    register_command!(map, endings::EndingsCommand);
 
     autofarm::register_commands(&mut map);
     idle::register_commands(&mut map);
@@ -169,6 +176,9 @@ mod tests {
             "reliquias",
             "log",
             "tutorial",
+            "grupo",
+            "faccoes",
+            "finais",
         ] {
             assert!(
                 COMMANDS.contains_key(required),
@@ -216,6 +226,42 @@ mod tests {
                 assert!(
                     (1..=100).contains(&opt_desc_len),
                     "option description out of bounds for '{key} {}': len={opt_desc_len}",
+                    option.name
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn test_new_and_synced_commands_use_strict_ascii_identifiers() {
+        for cmd_name in [
+            "grupo",
+            "faccoes",
+            "finais",
+            "registrar",
+            "viajar",
+            "explorar",
+            "dungeon",
+            "batalhar",
+        ] {
+            let cmd = COMMANDS
+                .get(cmd_name)
+                .unwrap_or_else(|| panic!("missing command '{cmd_name}'"));
+            let built = cmd.build_command(Id::new(1)).build();
+            assert!(
+                built
+                    .name
+                    .chars()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_'),
+                "non-ASCII command name '{}'",
+                built.name
+            );
+            for option in &built.options {
+                assert!(
+                    option.name.chars().all(|c| {
+                        c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_'
+                    }),
+                    "non-ASCII option name '{}' in '{cmd_name}'",
                     option.name
                 );
             }

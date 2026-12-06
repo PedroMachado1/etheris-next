@@ -37,6 +37,9 @@ pub const ALL_ITEMS: &[Item] = &[
     ETHEREAL_INGOT,
     STARDUST,
     ETHER_DUST,
+    AMELIA_CROWN_SHARD,
+    ABNEGATION_VEIL_CLOTH,
+    RIFT_ESSENCE,
 ];
 
 pub const STONE: Item = Item {
@@ -465,6 +468,48 @@ pub const ETHER_DUST: Item = Item {
         base_sell_price: 75,
         is_sellable: true,
         ..PurchaseProperties::default()
+    },
+    ..Item::default()
+};
+
+pub const AMELIA_CROWN_SHARD: Item = Item {
+    identifier: "amelia_crown_shard",
+    display_name: "Fragmento da Coroa de Amelia",
+    emoji: Emoji::from_unicode("👑"),
+    tags: MATERIAL_TAGS,
+    purchase_properties: PurchaseProperties {
+        base_price: 2200,
+        base_sell_price: 750,
+        is_buyable: false,
+        is_sellable: true,
+    },
+    ..Item::default()
+};
+
+pub const ABNEGATION_VEIL_CLOTH: Item = Item {
+    identifier: "abnegation_veil_cloth",
+    display_name: "Tecido do Véu da Abnegação",
+    emoji: Emoji::from_unicode("🧵"),
+    tags: MATERIAL_TAGS,
+    purchase_properties: PurchaseProperties {
+        base_price: 2600,
+        base_sell_price: 900,
+        is_buyable: false,
+        is_sellable: true,
+    },
+    ..Item::default()
+};
+
+pub const RIFT_ESSENCE: Item = Item {
+    identifier: "rift_essence",
+    display_name: "Essência da Fenda",
+    emoji: Emoji::from_unicode("🌀"),
+    tags: MATERIAL_TAGS,
+    purchase_properties: PurchaseProperties {
+        base_price: 3200,
+        base_sell_price: 1100,
+        is_buyable: false,
+        is_sellable: true,
     },
     ..Item::default()
 };

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Trophy, ArrowLeft } from 'lucide-react';
-import { api } from '../api/client';
+import { ArrowLeft, Trophy } from 'lucide-react';
+import { gameApi } from '../api/client';
 import type { RankingsResponse } from '../api/types';
 
 interface Props {
@@ -16,8 +16,8 @@ export function RankingsPage({ showBackToLogin, onBack, onError }: Props) {
 
   useEffect(() => {
     let active = true;
-    api
-      .get<RankingsResponse>(`/api/rankings?region=${encodeURIComponent(region)}`)
+    gameApi
+      .getRankings(region)
       .then((res) => {
         if (active) setData(res);
       })
@@ -25,29 +25,30 @@ export function RankingsPage({ showBackToLogin, onBack, onError }: Props) {
     return () => {
       active = false;
     };
-  }, [region]);
+  }, [region, onError]);
 
   const rows = mode === 'pl' ? (data?.pl_ranking ?? []) : (data?.orbs_ranking ?? []);
 
   return (
-    <div className="space-y-6">
-      <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-5 flex flex-wrap items-center justify-between gap-4">
+    <div className="space-y-4">
+      <div className="stone-frame p-4 flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           {showBackToLogin && onBack && (
             <button
               type="button"
               onClick={onBack}
-              className="rounded-lg bg-slate-800 hover:bg-slate-700 p-2 text-slate-300 cursor-pointer"
+              className="stone-btn p-2 text-amber-200"
+              aria-label="Voltar"
             >
               <ArrowLeft className="w-4 h-4" />
             </button>
           )}
           <div>
-            <h2 className="text-lg font-semibold text-white flex items-center gap-2">
-              <Trophy className="w-4 h-4 text-amber-400" />
+            <h2 className="font-pixel text-sm sm:text-base text-amber-200 flex items-center gap-2">
+              <Trophy className="w-4 h-4 text-amber-300" />
               Rankings de Aventureiros Vivos
             </h2>
-            <p className="text-xs text-slate-400">
+            <p className="text-sm text-[#c2b59a]">
               Personagens caídos saem automaticamente dos rankings ativos.
             </p>
           </div>
@@ -57,7 +58,7 @@ export function RankingsPage({ showBackToLogin, onBack, onError }: Props) {
           <select
             value={region}
             onChange={(e) => setRegion(e.target.value)}
-            className="rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-white"
+            className="stone-inset px-3 py-1.5 text-sm text-white"
           >
             {(data?.available_regions ?? [{ key: 'global', label: 'Global' }]).map((r) => (
               <option key={r.key} value={r.key}>
@@ -69,8 +70,8 @@ export function RankingsPage({ showBackToLogin, onBack, onError }: Props) {
           <button
             type="button"
             onClick={() => setMode('pl')}
-            className={`rounded-xl px-3 py-2 text-xs font-semibold cursor-pointer ${
-              mode === 'pl' ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-300'
+            className={`stone-btn px-3 py-1.5 text-xs font-pixel ${
+              mode === 'pl' ? 'stone-btn-ether' : ''
             }`}
           >
             Poder (PL)
@@ -78,8 +79,8 @@ export function RankingsPage({ showBackToLogin, onBack, onError }: Props) {
           <button
             type="button"
             onClick={() => setMode('orbs')}
-            className={`rounded-xl px-3 py-2 text-xs font-semibold cursor-pointer ${
-              mode === 'orbs' ? 'bg-amber-600 text-white' : 'bg-slate-800 text-slate-300'
+            className={`stone-btn px-3 py-1.5 text-xs font-pixel ${
+              mode === 'orbs' ? 'stone-btn-gold' : ''
             }`}
           >
             Orbs (◎)
@@ -87,36 +88,36 @@ export function RankingsPage({ showBackToLogin, onBack, onError }: Props) {
         </div>
       </div>
 
-      <div className="rounded-2xl border border-slate-800 bg-slate-900/70 overflow-hidden">
-        <table className="w-full text-left text-xs">
-          <thead className="bg-slate-950/80 text-slate-400 uppercase tracking-wider">
+      <div className="stone-frame p-2 overflow-x-auto">
+        <table className="w-full text-left text-base">
+          <thead className="bg-black/60 font-pixel text-[10px] text-[#b5a78e]">
             <tr>
-              <th className="px-4 py-3">#</th>
-              <th className="px-4 py-3">Personagem</th>
-              <th className="px-4 py-3">Geração</th>
-              <th className="px-4 py-3">Região</th>
-              <th className="px-4 py-3 text-right">PL</th>
-              <th className="px-4 py-3 text-right">Orbs</th>
+              <th className="px-4 py-2.5">#</th>
+              <th className="px-4 py-2.5">Personagem</th>
+              <th className="px-4 py-2.5">Geração</th>
+              <th className="px-4 py-2.5">Região</th>
+              <th className="px-4 py-2.5 text-right">PL</th>
+              <th className="px-4 py-2.5 text-right">Orbs</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-800/70">
+          <tbody className="divide-y divide-black/50">
             {rows.length === 0 ? (
               <tr>
-                <td colSpan={6} className="px-4 py-6 text-center text-slate-500">
+                <td colSpan={6} className="px-4 py-6 text-center text-[#9c8f77]">
                   Nenhum personagem vivo encontrado nesta seleção.
                 </td>
               </tr>
             ) : (
               rows.map((row) => (
-                <tr key={`${row.rank}-${row.name}`} className="hover:bg-slate-800/30">
-                  <td className="px-4 py-3 font-semibold text-amber-300">#{row.rank}</td>
-                  <td className="px-4 py-3 font-medium text-white">{row.name}</td>
-                  <td className="px-4 py-3 text-slate-300">Gen #{row.generation}</td>
-                  <td className="px-4 py-3 text-slate-300">{row.region}</td>
-                  <td className="px-4 py-3 text-right font-semibold text-indigo-300">
+                <tr key={`${row.rank}-${row.name}`} className="hover:bg-white/5">
+                  <td className="px-4 py-2.5 font-semibold text-amber-300">#{row.rank}</td>
+                  <td className="px-4 py-2.5 font-semibold text-white">{row.name}</td>
+                  <td className="px-4 py-2.5 text-[#d4c7ae]">Gen #{row.generation}</td>
+                  <td className="px-4 py-2.5 text-[#d4c7ae]">{row.region}</td>
+                  <td className="px-4 py-2.5 text-right font-semibold text-sky-300">
                     {row.pl.toLocaleString('pt-BR')}
                   </td>
-                  <td className="px-4 py-3 text-right font-semibold text-amber-300">
+                  <td className="px-4 py-2.5 text-right font-semibold text-amber-300">
                     {row.orbs.toLocaleString('pt-BR')} ◎
                   </td>
                 </tr>

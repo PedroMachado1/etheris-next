@@ -294,6 +294,15 @@ pub fn default_anomalies_for_boss(boss_key: &str) -> &'static [BattleAnomaly] {
             BattleAnomaly::RegenerativeCarapace,
             BattleAnomaly::EtherealInstability,
         ],
+        "amelia_echo" => &[
+            BattleAnomaly::OverloadedArena,
+            BattleAnomaly::RegenerativeCarapace,
+        ],
+        "yiuricat" => &[
+            BattleAnomaly::EtherealInstability,
+            BattleAnomaly::FrostbiteAura,
+            BattleAnomaly::OverloadedArena,
+        ],
         _ => &[],
     }
 }
@@ -306,6 +315,8 @@ pub fn default_barrier_for_boss(boss_key: &str) -> i32 {
         "ethria" => 550,
         "microlord_diabolius" => 650,
         "macrolord_vastorrant" => 1050,
+        "amelia_echo" => 1400,
+        "yiuricat" => 1850,
         _ => 0,
     }
 }
@@ -638,5 +649,13 @@ mod tests {
         assert_eq!(rep2.total_kills, 2);
         assert!(rep2.new_discovered_drops.is_empty());
         assert_eq!(acc.bestiary["giant_rat"].discovered_drops.len(), 2);
+    }
+
+    #[test]
+    fn test_endgame_boss_anomalies_and_barriers() {
+        assert!(!default_anomalies_for_boss("amelia_echo").is_empty());
+        assert!(!default_anomalies_for_boss("yiuricat").is_empty());
+        assert_eq!(default_barrier_for_boss("amelia_echo"), 1400);
+        assert_eq!(default_barrier_for_boss("yiuricat"), 1850);
     }
 }

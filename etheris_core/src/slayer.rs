@@ -353,6 +353,50 @@ pub const ALL_SLAYER_TARGETS: &[SlayerTargetDef] = &[
         xp_reward: 1250,
         hazard: Some(BattleAnomaly::EtherealInstability),
     },
+    SlayerTargetDef {
+        enemy_id: "stone_golem",
+        display_name: "Golem de Pedregulho",
+        tier: SlayerTier::Elite,
+        region: RegionId::AmeliaCitadel,
+        min_kills: 4,
+        max_kills: 7,
+        coin_reward: (135, 185),
+        xp_reward: 1350,
+        hazard: Some(BattleAnomaly::RegenerativeCarapace),
+    },
+    SlayerTargetDef {
+        enemy_id: "echo_mimic",
+        display_name: "Eco Mímico",
+        tier: SlayerTier::Elite,
+        region: RegionId::AmeliaCitadel,
+        min_kills: 4,
+        max_kills: 7,
+        coin_reward: (140, 195),
+        xp_reward: 1420,
+        hazard: Some(BattleAnomaly::OverloadedArena),
+    },
+    SlayerTargetDef {
+        enemy_id: "abominable_maquiran",
+        display_name: "Abominável Ma'Quiran",
+        tier: SlayerTier::Elite,
+        region: RegionId::AbnegationVeil,
+        min_kills: 4,
+        max_kills: 7,
+        coin_reward: (155, 210),
+        xp_reward: 1580,
+        hazard: Some(BattleAnomaly::FrostbiteAura),
+    },
+    SlayerTargetDef {
+        enemy_id: "mad_scientist",
+        display_name: "Cientista Louco",
+        tier: SlayerTier::Elite,
+        region: RegionId::PrimordialRift,
+        min_kills: 4,
+        max_kills: 7,
+        coin_reward: (165, 225),
+        xp_reward: 1700,
+        hazard: Some(BattleAnomaly::EtherealInstability),
+    },
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -717,12 +761,24 @@ mod tests {
 
     #[test]
     fn test_slayer_targets_and_shop_integrity() {
-        assert_eq!(ALL_SLAYER_TARGETS.len(), 20);
+        assert_eq!(ALL_SLAYER_TARGETS.len(), 24);
         let mut ids = HashSet::new();
         for tier in SlayerTier::ALL {
-            assert_eq!(
-                ALL_SLAYER_TARGETS.iter().filter(|t| t.tier == tier).count(),
-                5
+            assert!(
+                ALL_SLAYER_TARGETS.iter().filter(|t| t.tier == tier).count() >= 5,
+                "Tier {:?} must have at least 5 targets",
+                tier
+            );
+        }
+        for region in [
+            RegionId::AmeliaCitadel,
+            RegionId::AbnegationVeil,
+            RegionId::PrimordialRift,
+        ] {
+            assert!(
+                ALL_SLAYER_TARGETS.iter().any(|t| t.region == region),
+                "Missing slayer target for {:?}",
+                region
             );
         }
         for t in ALL_SLAYER_TARGETS {

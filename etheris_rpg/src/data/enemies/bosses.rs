@@ -359,3 +359,149 @@ make_enemy!(
         },
     }
 );
+
+make_enemy!(
+    amelia_echo,
+    Enemy {
+        identifier: "amelia_echo",
+        name: BossKind::AmeliaEcho.name(),
+        base_probability: Probability::NEVER,
+        brain: BrainKind::Boss,
+        boss: Some(BossKind::AmeliaEcho),
+        regions: &[],
+        personalities: &[
+            Personality::Intelligence,
+            Personality::Calm,
+            Personality::Arrogance
+        ],
+        potential: EnemyPotential::VeryHigh,
+        immunities: BodyImmunities::new()
+            .with_resistance(ImmunityKind::Cut, 0.45)
+            .with_resistance(ImmunityKind::Ice, 0.5)
+            .with_resistance(ImmunityKind::Electric, 0.5)
+            .with_little_resistance(ImmunityKind::Physical)
+            .with_little_weakness(ImmunityKind::Fire),
+        strength: 120,
+        intelligence: 190,
+        resistance: 3100,
+        vitality: 1650,
+        ether: 180,
+        weapon: None,
+        allies: None,
+        skills: vec![
+            SkillKind::MirrorDamage,
+            SkillKind::YinYang,
+            SkillKind::IcyBreath,
+            SkillKind::IcyShot,
+            SkillKind::ElectricSlap,
+            SkillKind::WaterJet,
+            SkillKind::AtomicHollow,
+            SkillKind::Overcoming,
+            SkillKind::WoundHealing,
+            SkillKind::Refresh,
+            SkillKind::Intimidation,
+        ],
+        drop: EnemyReward {
+            orbs: (2000, 3000),
+            xp: (1100, 1600),
+            items: vec![
+                EnemyRewardItem {
+                    amount: (1, 2),
+                    item: items::material::AMELIA_CROWN_SHARD,
+                    probability: Probability::new(100),
+                },
+                EnemyRewardItem {
+                    amount: (1, 2),
+                    item: items::consumable::PARTY_ELIXIR,
+                    probability: Probability::new(75),
+                },
+                EnemyRewardItem {
+                    amount: (1, 1),
+                    item: items::special::INTELLIGENCE_CRYSTAL,
+                    probability: Probability::new(100),
+                },
+                EnemyRewardItem {
+                    amount: (1, 1),
+                    item: items::special::INVIGORATING_CRYSTAL,
+                    probability: Probability::new(100),
+                },
+            ],
+        },
+    }
+);
+
+make_enemy!(
+    yiuricat,
+    Enemy {
+        identifier: "yiuricat",
+        name: BossKind::Yiuricat.name(),
+        base_probability: Probability::NEVER,
+        brain: BrainKind::Boss,
+        boss: Some(BossKind::Yiuricat),
+        regions: &[],
+        personalities: &[
+            Personality::Courage,
+            Personality::Calm,
+            Personality::Arrogance
+        ],
+        potential: EnemyPotential::VeryHigh,
+        immunities: BodyImmunities::new()
+            .with_resistance(ImmunityKind::Physical, 0.55)
+            .with_resistance(ImmunityKind::Cut, 0.55)
+            .with_resistance(ImmunityKind::Poison, 0.8)
+            .with_resistance(ImmunityKind::Fire, 0.4)
+            .with_little_weakness(ImmunityKind::Electric),
+        strength: 175,
+        intelligence: 185,
+        resistance: 3900,
+        vitality: 2100,
+        ether: 220,
+        weapon: None,
+        allies: None,
+        skills: vec![
+            SkillKind::MirrorDamage,
+            SkillKind::YinYang,
+            SkillKind::IcyShot,
+            SkillKind::WaterJet,
+            SkillKind::ElectricSlap,
+            SkillKind::FlamingBall,
+            SkillKind::CyclonePush,
+            SkillKind::DefensiveJump,
+            SkillKind::InstinctiveReaction,
+            SkillKind::Overcoming,
+            SkillKind::WoundHealing,
+            SkillKind::AtomicHollow,
+        ],
+        drop: EnemyReward {
+            orbs: (2800, 4200),
+            xp: (1500, 2200),
+            items: vec![
+                EnemyRewardItem {
+                    amount: (1, 2),
+                    item: items::material::ABNEGATION_VEIL_CLOTH,
+                    probability: Probability::new(100),
+                },
+                EnemyRewardItem {
+                    amount: (1, 2),
+                    item: items::material::RIFT_ESSENCE,
+                    probability: Probability::new(100),
+                },
+                EnemyRewardItem {
+                    amount: (1, 2),
+                    item: items::consumable::CURE_TONIC,
+                    probability: Probability::new(80),
+                },
+                EnemyRewardItem {
+                    amount: (1, 1),
+                    item: items::special::INTELLIGENCE_CRYSTAL,
+                    probability: Probability::new(100),
+                },
+                EnemyRewardItem {
+                    amount: (1, 1),
+                    item: items::special::INVIGORATING_CRYSTAL,
+                    probability: Probability::new(100),
+                },
+            ],
+        },
+    }
+);

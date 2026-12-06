@@ -1,59 +1,134 @@
-use std::time::Duration;
-
-use chrono::Utc;
-use etheris_core::{dungeon_bestiary_key, find_dungeon_flexible, get_dungeon, ALL_DUNGEONS};
+use etheris_core::{
+    dungeon_bestiary_key, find_dungeon_flexible, get_dungeon, BattleSessionKind,
+    BattleSessionStatus, ALL_DUNGEONS,
+};
 use etheris_data::items;
 use etheris_database::{
-    combat_v2_service::{
-        abandon_character_dungeon, claim_dungeon_chest, rest_at_dungeon_checkpoint,
-        start_character_dungeon,
-    },
-    idle_service::core_region_to_world,
+    combat_v2_service::rest_at_dungeon_checkpoint,
+    common::ConcurrencyConflictError,
+    session_service::{abandon_dungeon_grid, start_dungeon_grid, SessionError},
 };
-use etheris_discord::twilight_model::channel::message::component::ButtonStyle;
+use etheris_discord::twilight_model::{
+    channel::{message::component::ButtonStyle, Message},
+    user::User,
+};
 use etheris_framework::watcher::WatcherOptions;
-use etheris_rpg::{
-    data::enemies::get_enemy_by_id, Battle, BattleController, BattleSettings, FighterData,
+use etheris_rpg::{data::enemies::get_enemy_by_id, start_pve_battle_from_enemies};
+use rand::{rngs::StdRng, Rng, SeedableRng};
+
+use crate::{
+    battle_session_ui::run_pve_battle_panel,
+    explore::run_grid_exploration_loop,
+    prelude::*,
+    util::{acquire_component_action_lock, try_acquire_session, SESSION_INACTIVITY_TIMEOUT},
 };
-use rand::{rngs::StdRng, SeedableRng};
 
-use crate::prelude::*;
-
-fn build_checkpoint_rows(rest_used: bool, disabled_all: bool) -> Vec<ActionRowBuilder> {
-    vec![ActionRowBuilder::new()
-        .add_button(
-            ButtonBuilder::new()
-                .set_custom_id("dungeon_next_wave")
-                .set_label("Próxima Onda")
-                .set_emoji(Emoji::from_unicode("🔥"))
-                .set_style(ButtonStyle::Success)
-                .set_disabled(disabled_all),
-        )
-        .add_button(
-            ButtonBuilder::new()
-                .set_custom_id("dungeon_rest")
-                .set_label("Descansar (+35% Res / +40% Éter)")
-                .set_emoji(Emoji::from_unicode("🏕️"))
-                .set_style(ButtonStyle::Primary)
-                .set_disabled(disabled_all || rest_used),
-        )
-        .add_button(
-            ButtonBuilder::new()
-                .set_custom_id("dungeon_pause")
-                .set_label("Pausar Expedição")
-                .set_emoji(Emoji::from_unicode("🚪"))
-                .set_style(ButtonStyle::Secondary)
-                .set_disabled(disabled_all),
-        )]
+fn build_dungeon_hub_rows(rest_used: bool, disabled_all: bool) -> Vec<ActionRowBuilder> {
+    vec![
+        ActionRowBuilder::new()
+            .add_button(
+                ButtonBuilder::new()
+                    .set_custom_id("dungeon_next_wave")
+                    .set_label("Batalhar Onda Atual")
+                    .set_emoji(Emoji::from_unicode("⚔️"))
+                    .set_style(ButtonStyle::Success)
+                    .set_disabled(disabled_all),
+            )
+            .add_button(
+                ButtonBuilder::new()
+                    .set_custom_id("dungeon_open_grid")
+                    .set_label("Explorar Grid (D-Pad)")
+                    .set_emoji(Emoji::from_unicode("🗺️"))
+                    .set_style(ButtonStyle::Primary)
+                    .set_disabled(disabled_all),
+            )
+            .add_button(
+                ButtonBuilder::new()
+                    .set_custom_id("dungeon_rest")
+                    .set_label("Descansar (+35% Res / +40% Éter)")
+                    .set_emoji(Emoji::from_unicode("🏕️"))
+                    .set_style(ButtonStyle::Secondary)
+                    .set_disabled(disabled_all || rest_used),
+            ),
+        ActionRowBuilder::new()
+            .add_button(
+                ButtonBuilder::new()
+                    .set_custom_id("dungeon_pause")
+                    .set_label("Pausar Expedição")
+                    .set_emoji(Emoji::from_unicode("🚪"))
+                    .set_style(ButtonStyle::Secondary)
+                    .set_disabled(disabled_all),
+            )
+            .add_button(
+                ButtonBuilder::new()
+                    .set_custom_id("dungeon_abandon")
+                    .set_label("Abandonar")
+                    .set_emoji(Emoji::from_unicode("🗑️"))
+                    .set_style(ButtonStyle::Danger)
+                    .set_disabled(disabled_all),
+            ),
+    ]
 }
 
-#[command("Entre em Dungeons multi-ondas com Anomalias, Bosses e Baús de Relíquias!")]
+fn build_dungeon_hub_embed(author: &User, ch: &CharacterModel, note: &str) -> EmbedBuilder {
+    let Some(run) = ch.active_dungeon.as_ref() else {
+        return EmbedBuilder::new_common()
+            .set_color(Color::LIGHT_GRAY)
+            .set_author_to_user(author)
+            .set_title("🏰 Expedição Finalizada")
+            .set_description("Nenhuma dungeon ativa no momento.");
+    };
+    let dungeon_def = get_dungeon(&run.dungeon_id);
+    let d_emoji = dungeon_def.map(|d| d.emoji).unwrap_or("🏰");
+    let d_name = dungeon_def
+        .map(|d| d.display_name)
+        .unwrap_or(&run.dungeon_id);
+    let wave_idx = run.current_wave.min(run.total_waves.saturating_sub(1));
+    let wave_name = dungeon_def
+        .and_then(|d| d.waves.get(wave_idx))
+        .map(|w| w.name)
+        .unwrap_or("Onda");
+    let anomaly_line = dungeon_def
+        .map(|d| format!("⚠️ **Anomalia:** {}", d.anomaly))
+        .unwrap_or_default();
+
+    let note_prefix = if note.trim().is_empty() {
+        String::new()
+    } else {
+        format!("{}\n\n", note.trim())
+    };
+
+    EmbedBuilder::new_common()
+        .set_color(Color::CYAN)
+        .set_author_to_user(author)
+        .set_title(format!(
+            "{d_emoji} {d_name} — Onda {}/{}",
+            wave_idx + 1,
+            run.total_waves
+        ))
+        .set_description(format!(
+            "{note_prefix}**Próxima Onda:** {wave_name}\n{anomaly_line}\n\n{} **Res:** `{}/{}` · {} **Vit:** `{}/{}` · {} **Éter:** `{}/{}` · 🎒 **Provisões:** `{}`",
+            emojis::RESISTANCE,
+            ch.stats.resistance.value,
+            ch.stats.resistance.max,
+            emojis::VITALITY,
+            ch.stats.vitality.value,
+            ch.stats.vitality.max,
+            emojis::ETHER,
+            ch.stats.ether.value,
+            ch.stats.ether.max,
+            ch.provisions
+        ))
+        .add_footer_text("Explore o grid passo a passo, avance direto para o combate ou sincronize no Web Cockpit!")
+}
+
+#[command("Entre nas 7 Dungeons multi-ondas com Grid, Anomalias, Bosses e Baús de Relíquias!")]
 #[name("dungeon")]
 #[character_required(true)]
 pub async fn dungeon(
     mut ctx: CommandContext,
     #[rename("acao")]
-    #[description("Ação: listar (padrão), entrar, avancar, descansar, abandonar")]
+    #[description("Ação: listar (padrão), entrar, explorar, avancar, descansar, abandonar")]
     action: Option<String>,
     #[rename("alvo")]
     #[description("Nome ou ID da Dungeon para entrar (veja em /dungeon acao:listar)")]
@@ -79,6 +154,8 @@ pub async fn dungeon(
         "entrar" | "iniciar" | "avancar" | "continuar" | "jogar" | "enter"
     ) {
         ("entrar", target)
+    } else if matches!(norm.as_str(), "explorar" | "grid" | "mapa") {
+        ("explorar", target)
     } else if matches!(norm.as_str(), "descansar" | "rest" | "fogueira") {
         ("descansar", target)
     } else if matches!(norm.as_str(), "abandonar" | "sair" | "desistir") {
@@ -89,7 +166,7 @@ pub async fn dungeon(
         ctx.reply(
             Response::new_user_reply(
                 &author,
-                format!("ação `{raw_action}` não reconhecida. Use `listar`, `entrar`, `avancar`, `descansar` ou `abandonar`."),
+                format!("ação `{raw_action}` não reconhecida. Use `listar`, `entrar`, `explorar`, `avancar`, `descansar` ou `abandonar`."),
             )
             .add_emoji_prefix(emojis::ERROR),
         )
@@ -107,11 +184,11 @@ pub async fn dungeon(
         let mut embed = EmbedBuilder::new_common()
             .set_color(Color::ORANGE)
             .set_author_to_user(&author)
-            .set_title("🏰 Dungeons de Etheris")
+            .set_title(format!("🏰 Dungeons de Etheris ({} Tiers)", ALL_DUNGEONS.len()))
             .set_description(
-                "Enfrente ondas consecutivas com Checkpoints entre batalhas. Concluir uma Dungeon 1x manualmente desbloqueia seu **Auto-Farm**!",
+                "Enfrente ondas consecutivas ou explore os corredores em Grid 3D/ASCII sincronizados com o Web Cockpit. Concluir uma Dungeon 1x manualmente desbloqueia seu **Auto-Farm**!",
             )
-            .add_footer_text("Use /dungeon acao:entrar alvo:<nome> (ou /dungeon acao:avancar)");
+            .add_footer_text("Use /dungeon acao:entrar alvo:<nome> (ou /dungeon acao:explorar alvo:<nome>)");
 
         if let Some(run) = &character.active_dungeon {
             let d_name = get_dungeon(&run.dungeon_id)
@@ -120,7 +197,7 @@ pub async fn dungeon(
             embed = embed.add_not_inlined_field(
                 "Expedição Ativa",
                 format!(
-                    "**{d_name}** — Onda `{}/{}`\nUse `/dungeon acao:avancar` para continuar ou `/dungeon acao:abandonar` para sair.",
+                    "**{d_name}** — Onda `{}/{}`\nUse `/dungeon acao:avancar` (ou `/explorar`) para continuar ou `/dungeon acao:abandonar` para sair.",
                     run.current_wave + 1,
                     run.total_waves
                 ),
@@ -170,7 +247,18 @@ pub async fn dungeon(
     if resolved_mode == "descansar" {
         match rest_at_dungeon_checkpoint(&mut character) {
             Ok(rest) => {
-                ctx.db().characters().save(character).await?;
+                if let Err(err) = ctx.db().characters().save_checked(&mut character).await {
+                    let msg = if err.downcast_ref::<ConcurrencyConflictError>().is_some() {
+                        "Conflito de concorrência ao descansar. Tente novamente!".to_string()
+                    } else {
+                        format!("{err}")
+                    };
+                    ctx.reply(
+                        Response::new_user_reply(&author, msg).add_emoji_prefix(emojis::ERROR),
+                    )
+                    .await?;
+                    return Ok(());
+                }
                 ctx.reply(
                     Response::new_user_reply(
                         &author,
@@ -195,16 +283,17 @@ pub async fn dungeon(
     }
 
     if resolved_mode == "abandonar" {
-        match abandon_character_dungeon(&mut character) {
-            Ok(run) => {
-                ctx.db().characters().save(character).await?;
-                let d_name = get_dungeon(&run.dungeon_id)
+        match abandon_dungeon_grid(&ctx.db(), &author.id.to_string()).await {
+            Ok(outcome) => {
+                let d_name = get_dungeon(&outcome.abandoned.dungeon_id)
                     .map(|d| d.display_name)
-                    .unwrap_or(&run.dungeon_id);
+                    .unwrap_or(&outcome.abandoned.dungeon_id);
                 ctx.reply(
                     Response::new_user_reply(
                         &author,
-                        format!("você abandonou a expedição em **{d_name}**."),
+                        format!(
+                            "você abandonou a expedição em **{d_name}** e retornou ao grid da região."
+                        ),
                     )
                     .add_emoji_prefix("🚪"),
                 )
@@ -221,8 +310,21 @@ pub async fn dungeon(
         return Ok(());
     }
 
-    // Mode == "entrar" / "avancar"
-    if character.active_dungeon.is_none() {
+    let Some(session_guard) = try_acquire_session("dungeon", author.id) else {
+        ctx.reply(
+            Response::new_user_reply(
+                &author,
+                "você já está com uma sessão de Dungeon aberta! Conclua ou pause antes.",
+            )
+            .add_emoji_prefix(emojis::ERROR)
+            .set_ephemeral(),
+        )
+        .await?;
+        return Ok(());
+    };
+
+    let mut intro_note = String::new();
+    if character.active_dungeon.is_none() && character.active_battle.is_none() {
         let Some(query) = resolved_target else {
             let valid = ALL_DUNGEONS
                 .iter()
@@ -244,7 +346,7 @@ pub async fn dungeon(
             ctx.reply(
                 Response::new_user_reply(
                     &author,
-                    format!("Dungeon `{query}` não encontrada. Veja as opções em `/dungeon`."),
+                    format!("Dungeon `{query}` não encontrada. Veja as 7 opções em `/dungeon`."),
                 )
                 .add_emoji_prefix(emojis::ERROR),
             )
@@ -252,22 +354,15 @@ pub async fn dungeon(
             return Ok(());
         };
 
-        match start_character_dungeon(&mut character, def.id, Utc::now()) {
-            Ok(_) => {
-                ctx.db().characters().save(character).await?;
-                ctx.reply(
-                    Response::new_user_reply(
-                        &author,
-                        format!(
-                            "expedição iniciada em {} **{}** (`{}` ondas)! Preparando primeira batalha...",
-                            def.emoji,
-                            def.display_name,
-                            def.waves.len()
-                        ),
-                    )
-                    .add_emoji_prefix("🏰"),
-                )
-                .await?;
+        match start_dungeon_grid(&ctx.db(), &author.id.to_string(), def.id).await {
+            Ok(outcome) => {
+                character = outcome.character;
+                intro_note = format!(
+                    "🏰 Expedição iniciada em {} **{}** (`{}` ondas · Grid sincronizado com Web)!",
+                    def.emoji,
+                    def.display_name,
+                    def.waves.len()
+                );
             }
             Err(err) => {
                 ctx.reply(
@@ -278,431 +373,386 @@ pub async fn dungeon(
                 return Ok(());
             }
         }
-    } else if resolved_target.is_some() {
-        let current_name = character
+    }
+
+    let open_grid_directly = resolved_mode == "explorar";
+
+    let initial_resp = if character.active_battle.is_some() {
+        Response::new_user_reply(&author, "retomando combate ativo da Dungeon...")
+            .add_emoji_prefix("⚔️")
+    } else if open_grid_directly {
+        Response::new_user_reply(&author, "abrindo grid exploratório da Dungeon...")
+            .add_emoji_prefix("🗺️")
+    } else {
+        let rest_used = character
             .active_dungeon
             .as_ref()
-            .and_then(|r| get_dungeon(&r.dungeon_id))
-            .map(|d| d.display_name)
-            .unwrap_or("Dungeon");
-        ctx.reply(
-            Response::new_user_reply(
-                &author,
-                format!("retomando sua expedição em **{current_name}**..."),
-            )
-            .add_emoji_prefix("🏰"),
+            .is_some_and(|r| r.rest_used_on_wave);
+        Response::from(build_dungeon_hub_embed(&author, &character, &intro_note))
+            .set_components(build_dungeon_hub_rows(rest_used, false))
+    };
+
+    let mut panel_msg = ctx.send(initial_resp).await?;
+
+    tokio::spawn(async move {
+        let _session = session_guard;
+        if let Err(err) =
+            run_dungeon_session(ctx, author, &mut panel_msg, open_grid_directly, intro_note).await
+        {
+            tracing::warn!(error = %err, "Failed to handle dungeon session");
+        }
+    });
+
+    Ok(())
+}
+
+async fn run_dungeon_session(
+    mut ctx: CommandContext,
+    author: User,
+    panel_msg: &mut Message,
+    open_grid_directly: bool,
+    mut note: String,
+) -> anyhow::Result<()> {
+    let author_id = author.id;
+    let user_id_str = author_id.to_string();
+    let mut panel_owner_ctx = ctx.clone();
+    let mut is_initial_reply = true;
+
+    let Some(mut character) = ctx.db().characters().get_by_user(&user_id_str).await? else {
+        return Ok(());
+    };
+
+    if character.active_battle.is_some() {
+        let settlement = run_pve_battle_panel(
+            &mut ctx,
+            &author,
+            panel_msg,
+            &mut is_initial_reply,
+            Some("⚔️ Combate ativo da Dungeon retomado!"),
         )
         .await?;
-    } else {
-        ctx.reply(
-            Response::new_user_reply(&author, "retomando a onda atual da sua Dungeon...")
-                .add_emoji_prefix("🏰"),
-        )
-        .await?;
+        panel_owner_ctx = ctx.clone();
+        if settlement.is_none() {
+            return Ok(());
+        }
+        let Some(reloaded) = ctx.db().characters().get_by_user(&user_id_str).await? else {
+            return Ok(());
+        };
+        character = reloaded;
+        if !character.alive || character.active_dungeon.is_none() {
+            return Ok(());
+        }
+        note = "✅ Onda vencida! Escolha seu próximo passo na Dungeon:".to_string();
+    }
+
+    if open_grid_directly {
+        let notes = if note.is_empty() { vec![] } else { vec![note] };
+        run_grid_exploration_loop(ctx, author, panel_msg.clone(), is_initial_reply, notes).await?;
+        return Ok(());
     }
 
     loop {
-        let Some(character) = ctx
-            .db()
-            .characters()
-            .get_by_user(&author.id.to_string())
-            .await?
-        else {
-            break;
-        };
-
         let Some(run) = character.active_dungeon.clone() else {
             break;
         };
-        let Some(dungeon_def) = get_dungeon(&run.dungeon_id) else {
-            break;
-        };
-        if run.current_wave >= dungeon_def.waves.len() {
-            break;
-        }
-        let wave = &dungeon_def.waves[run.current_wave];
+        let rest_used = run.rest_used_on_wave;
 
-        let mut enemies = Vec::new();
-        {
-            let mut rng = StdRng::from_entropy();
-            for &eid in wave.enemy_ids {
-                let Some(enemy) = get_enemy_by_id(eid) else {
-                    continue;
-                };
-                let reward = enemy.drop.to_reward(
-                    &mut rng,
-                    character.pl,
-                    enemy.power_level(),
-                    enemy.boss.is_some(),
-                );
-                let mut fd = FighterData::new_from_enemy(1, reward, enemy);
-                if wave.boss_barrier_override > 0
-                    && (fd.boss.is_some() || wave.enemy_ids.len() == 1)
-                {
-                    fd.barrier = etheris_common::Attribute::from(wave.boss_barrier_override);
-                }
-                enemies.push(fd);
-            }
-        }
-
-        if enemies.is_empty() {
-            ctx.send(
-                Response::new_user_reply(
-                    &author,
-                    "erro ao carregar inimigos desta onda de Dungeon.",
-                )
-                .add_emoji_prefix(emojis::ERROR),
+        panel_owner_ctx
+            .update_panel_message(
+                panel_msg,
+                is_initial_reply,
+                Response::from(build_dungeon_hub_embed(&author, &character, &note))
+                    .set_components(build_dungeon_hub_rows(rest_used, false)),
             )
             .await?;
-            break;
-        }
 
-        ctx.send(Response::new_user_reply(
-            &author,
-            format!(
-                "{} **{}** — Onda `{}/{}`: **{}**\n⚠️ **Anomalia Ativa:** {}",
-                dungeon_def.emoji,
-                dungeon_def.display_name,
-                run.current_wave + 1,
-                run.total_waves,
-                wave.name,
-                dungeon_def.anomaly
-            ),
-        ))
-        .await
-        .ok();
-
-        let mut fighters = vec![FighterData::new_from_character(
-            0,
-            &character,
-            author.clone(),
-            Default::default(),
-        )];
-        fighters.extend(enemies);
-
-        let mut battle = Battle::new(
-            core_region_to_world(dungeon_def.region),
-            BattleSettings {
-                casual: false,
-                has_consequences: true,
-                is_risking_life_allowed: true,
-                max_intruders: 0,
-            },
-            fighters,
-        )?;
-        battle.add_anomaly(dungeon_def.anomaly);
-
-        let mut controller = BattleController::new(battle, ctx.clone());
-        let result = controller.run().await?;
-        ctx = controller.ctx;
-        let won = result
-            .winners
-            .iter()
-            .any(|w| w.user.as_ref().is_some_and(|u| u.id == author.id));
-
-        if !won {
-            if let Some(mut surviving_char) = ctx
-                .db()
-                .characters()
-                .get_by_user(&author.id.to_string())
-                .await?
-            {
-                surviving_char.active_dungeon = None;
-                ctx.db().characters().save(surviving_char).await?;
-                ctx.send(
-                    Response::new_user_reply(
-                        &author,
-                        format!(
-                            "você foi derrotado na onda `{}/{}` de **{}**. Sua expedição foi encerrada.",
-                            run.current_wave + 1,
-                            run.total_waves,
-                            dungeon_def.display_name
-                        ),
-                    )
-                    .add_emoji_prefix("💀"),
-                )
-                .await?;
-            }
-            break;
-        }
-
-        // Last wave conquered -> Claim Chest
-        if run.current_wave + 1 >= run.total_waves {
-            let Some(mut fresh_char) = ctx
-                .db()
-                .characters()
-                .get_by_user(&author.id.to_string())
-                .await?
-            else {
-                break;
-            };
-            let mut fresh_account = ctx
-                .db()
-                .accounts()
-                .get_or_create_by_user(&author.id.to_string())
-                .await?;
-
-            let now = Utc::now();
-            let chest = claim_dungeon_chest(
-                &mut fresh_char,
-                &mut fresh_account.state,
-                dungeon_def.id,
-                now,
-            )?;
-            let quest_updates = etheris_database::quest_service::on_character_dungeon_cleared(
-                &mut fresh_char,
-                &mut fresh_account.state,
-                dungeon_def.id,
-                now,
-            );
-            ctx.db().characters().save(fresh_char).await?;
-            ctx.db().accounts().save(fresh_account).await?;
-
-            let items_text = if chest.items_gained.is_empty() {
-                "Nenhum item extra.".to_string()
-            } else {
-                chest
-                    .items_gained
-                    .iter()
-                    .map(|(id, qty)| {
-                        items::get_item(id)
-                            .map(|i| format!("• **{}x** {} {}", qty, i.emoji, i.display_name))
-                            .unwrap_or_else(|| format!("• **{}x** `{id}`", qty))
-                    })
-                    .collect::<Vec<_>>()
-                    .join("\n")
-            };
-
-            let style_line = if chest.style_level_after > chest.style_level_before {
-                format!(
-                    "\n{} **{}** subiu para `Nv {}`!",
-                    chest.style.emoji(),
-                    chest.style.display_name(),
-                    chest.style_level_after
-                )
-            } else {
-                String::new()
-            };
-
-            let autofarm_line = if chest.newly_unlocked_autofarm {
-                format!(
-                    "\n\n🔓 **Auto-Farm Desbloqueado!** Agora você pode farmar **{}** com `/autofarm iniciar alvo:\"{}\"`!",
-                    chest.dungeon_name, chest.dungeon_name
-                )
-            } else {
-                String::new()
-            };
-
-            let mut chest_embed = EmbedBuilder::new_common()
-                .set_color(Color::LIGHT_YELLOW)
-                .set_author_to_user(&author)
-                .set_title(format!("🏆 Dungeon Concluída — {}!", chest.dungeon_name))
-                .set_description(format!(
-                    "Você conquistou todas as `{}` ondas e abriu o **Baú Exclusivo**!\n\n💰 **Orbs:** `+{}` ◎\n🌀 **XP:** `+{}`{style_line}{autofarm_line}",
-                    run.total_waves, chest.orbs_gained, chest.xp_gained
-                ))
-                .add_inlined_field("Itens do Baú", items_text);
-
-            if let Some(relic) = chest.relic_obtained {
-                chest_embed = chest_embed.add_not_inlined_field(
-                    "🌟 Relíquia Encontrada!",
-                    format!(
-                        "**{}** ({} · {} {})\n> *{}*\nUse `/equipar` ou `/reliquias guardar`!",
-                        relic.display_name,
-                        relic.rarity,
-                        relic.slot.emoji(),
-                        relic.slot.display_name(),
-                        relic.passive_description
-                    ),
-                );
-            }
-
-            if !quest_updates.is_empty() {
-                let quest_lines = quest_updates
-                    .iter()
-                    .map(|upd| {
-                        if let Some(ref rep) = upd.completed {
-                            format!(
-                                "• 🎉 **{}** concluída! (+{} ◎ · +{} XP)",
-                                rep.quest_title, rep.orbs_awarded, rep.xp_awarded
-                            )
-                        } else {
-                            format!(
-                                "• 📜 **{}** avançou para a etapa `{}`!",
-                                upd.quest_title,
-                                upd.new_stage_index + 1
-                            )
-                        }
-                    })
-                    .collect::<Vec<_>>()
-                    .join("\n");
-                chest_embed = chest_embed.add_not_inlined_field("Progresso de Quests", quest_lines);
-            }
-
-            ctx.send(Response::from(chest_embed)).await?;
-            break;
-        }
-
-        // Intermediate wave conquered -> Advance wave & open Checkpoint
-        let Some(mut fresh_char) = ctx
-            .db()
-            .characters()
-            .get_by_user(&author.id.to_string())
-            .await?
+        let Ok(Some(collected)) = ctx
+            .watcher
+            .await_single_component(
+                panel_msg.id,
+                move |interaction| interaction.author_id() == Some(author_id),
+                WatcherOptions {
+                    timeout: SESSION_INACTIVITY_TIMEOUT,
+                },
+            )
+            .await
         else {
-            break;
-        };
-        if let Some(active) = fresh_char.active_dungeon.as_mut() {
-            active.current_wave += 1;
-            active.rest_used_on_wave = false;
-        }
-        ctx.db().characters().save(fresh_char.clone()).await?;
-
-        let next_wave_idx = run.current_wave + 1;
-        let next_wave = &dungeon_def.waves[next_wave_idx];
-        let mut rest_used = false;
-        let mut checkpoint_note = String::new();
-
-        let make_checkpoint_embed = |ch: &CharacterModel, note: &str| {
-            let note_prefix = if note.is_empty() {
-                String::new()
-            } else {
-                format!("{note}\n\n")
-            };
-            EmbedBuilder::new_common()
-                .set_color(Color::CYAN)
-                .set_author_to_user(&author)
-                .set_title(format!(
-                    "🏕️ Checkpoint — {} ({}/{})",
-                    dungeon_def.display_name, next_wave_idx, run.total_waves
-                ))
-                .set_description(format!(
-                    "{note_prefix}Onda `{}` vencida!\n**Próxima Onda ({}/{}):** {}\n\n{} **Res:** `{}/{}` · {} **Vit:** `{}/{}` · {} **Éter:** `{}/{}`",
-                    run.current_wave + 1,
-                    next_wave_idx + 1,
-                    run.total_waves,
-                    next_wave.name,
-                    emojis::RESISTANCE,
-                    ch.stats.resistance.value,
-                    ch.stats.resistance.max,
-                    emojis::VITALITY,
-                    ch.stats.vitality.value,
-                    ch.stats.vitality.max,
-                    emojis::ETHER,
-                    ch.stats.ether.value,
-                    ch.stats.ether.max,
-                ))
-                .add_footer_text("Escolha avançar, descansar uma vez antes da próxima onda ou pausar.")
-        };
-
-        let mut is_initial_reply = !ctx.already_replied;
-        let msg = ctx
-            .send(
-                Response::from(make_checkpoint_embed(&fresh_char, &checkpoint_note))
-                    .set_components(build_checkpoint_rows(rest_used, false)),
-            )
-            .await?;
-        let mut panel_owner_ctx = ctx.clone();
-
-        let should_continue_outer = loop {
-            let Ok(Some(collected)) = ctx
-                .watcher
-                .await_single_component(
-                    msg.id,
-                    move |interaction| interaction.author_id() == Some(author.id),
-                    WatcherOptions {
-                        timeout: Duration::from_secs(60),
-                    },
+            panel_owner_ctx
+                .update_panel_message(
+                    panel_msg,
+                    is_initial_reply,
+                    Response::from(build_dungeon_hub_embed(
+                        &author,
+                        &character,
+                        "⏸️ **Expedição pausada por tempo esgotado.** Retome com `/dungeon acao:avancar` ou no Web Cockpit.",
+                    ))
+                    .set_components(build_dungeon_hub_rows(rest_used, true)),
                 )
                 .await
-            else {
-                panel_owner_ctx
-                    .update_panel_message(
-                        &msg,
-                        is_initial_reply,
-                        Response::from(make_checkpoint_embed(
+                .ok();
+            break;
+        };
+
+        let data = collected.parse_message_component_data()?;
+        let mut int_ctx = CommandContext::from_with_interaction(&ctx, Box::new(collected));
+
+        let Some(click_lock) =
+            acquire_component_action_lock(&mut int_ctx, &author, "dungeon").await?
+        else {
+            continue;
+        };
+
+        let Some(mut fresh_char) = int_ctx.db().characters().get_by_user(&user_id_str).await?
+        else {
+            drop(click_lock);
+            break;
+        };
+
+        if fresh_char.active_battle.is_some() {
+            drop(click_lock);
+            ctx = int_ctx.clone();
+            is_initial_reply = true;
+            let settlement = run_pve_battle_panel(
+                &mut ctx,
+                &author,
+                panel_msg,
+                &mut is_initial_reply,
+                Some("⚔️ Retomando combate ativo da Dungeon!"),
+            )
+            .await?;
+            panel_owner_ctx = ctx.clone();
+            if settlement.is_none() {
+                break;
+            }
+            let Some(reloaded) = ctx.db().characters().get_by_user(&user_id_str).await? else {
+                break;
+            };
+            character = reloaded;
+            if !character.alive || character.active_dungeon.is_none() {
+                break;
+            }
+            note = "✅ Combate resolvido!".to_string();
+            continue;
+        }
+
+        match data.custom_id.as_str() {
+            "dungeon_open_grid" => {
+                drop(click_lock);
+                run_grid_exploration_loop(
+                    int_ctx,
+                    author,
+                    panel_msg.clone(),
+                    true,
+                    vec![
+                        "🗺️ Explorando os corredores da Dungeon (Web↔Bot sincronizados)."
+                            .to_string(),
+                    ],
+                )
+                .await?;
+                break;
+            }
+            "dungeon_rest" => {
+                match rest_at_dungeon_checkpoint(&mut fresh_char) {
+                    Ok(rest) => {
+                        match int_ctx
+                            .db()
+                            .characters()
+                            .save_checked(&mut fresh_char)
+                            .await
+                        {
+                            Ok(()) => {
+                                character = fresh_char;
+                                note = format!(
+                                    "🏕️ **Descanso concluído:** `+{} Resistência`, `+{} Éter`!",
+                                    rest.resistance_healed, rest.ether_healed
+                                );
+                            }
+                            Err(err) => {
+                                note = format!("⚠️ Conflito ao descansar: {err}");
+                                character = fresh_char;
+                            }
+                        }
+                    }
+                    Err(err) => {
+                        character = fresh_char;
+                        note = format!("⚠️ {err}");
+                    }
+                }
+                ctx = int_ctx.clone();
+                panel_owner_ctx = int_ctx;
+                is_initial_reply = true;
+                drop(click_lock);
+            }
+            "dungeon_abandon" => {
+                let msg = match abandon_dungeon_grid(&int_ctx.db(), &user_id_str).await {
+                    Ok(out) => {
+                        let d_name = get_dungeon(&out.abandoned.dungeon_id)
+                            .map(|d| d.display_name)
+                            .unwrap_or(&out.abandoned.dungeon_id);
+                        format!("🗑️ Expedição em **{d_name}** abandonada.")
+                    }
+                    Err(err) => format!("⚠️ {err}"),
+                };
+                int_ctx
+                    .update_message(Response::new_user_reply(&author, msg).remove_all_components())
+                    .await
+                    .ok();
+                drop(click_lock);
+                break;
+            }
+            "dungeon_next_wave" => {
+                let Some(active_run) = fresh_char.active_dungeon.clone() else {
+                    drop(click_lock);
+                    break;
+                };
+                let Some(dungeon_def) = get_dungeon(&active_run.dungeon_id) else {
+                    drop(click_lock);
+                    break;
+                };
+                if active_run.current_wave >= dungeon_def.waves.len() {
+                    drop(click_lock);
+                    break;
+                }
+                let wave = &dungeon_def.waves[active_run.current_wave];
+                let enemies: Vec<_> = wave
+                    .enemy_ids
+                    .iter()
+                    .filter_map(|id| get_enemy_by_id(id))
+                    .collect();
+                if enemies.is_empty() {
+                    int_ctx
+                        .update_message(
+                            Response::new_user_reply(
+                                &author,
+                                "erro ao carregar inimigos desta onda de Dungeon.",
+                            )
+                            .add_emoji_prefix(emojis::ERROR)
+                            .remove_all_components(),
+                        )
+                        .await
+                        .ok();
+                    drop(click_lock);
+                    break;
+                }
+
+                let seed = StdRng::from_entropy().gen::<u64>();
+                let kind = BattleSessionKind::DungeonWave {
+                    dungeon_id: active_run.dungeon_id.clone(),
+                    wave_index: active_run.current_wave,
+                    total_waves: active_run.total_waves,
+                };
+                match start_pve_battle_from_enemies(
+                    &int_ctx.db(),
+                    &user_id_str,
+                    kind,
+                    true,
+                    seed,
+                    vec![dungeon_def.anomaly],
+                    &enemies,
+                    wave.boss_barrier_override,
+                )
+                .await
+                {
+                    Ok(_) => {
+                        drop(click_lock);
+                        ctx = int_ctx.clone();
+                        is_initial_reply = true;
+                        let intro = format!(
+                            "{} **{}** — Onda `{}/{}`: **{}**",
+                            dungeon_def.emoji,
+                            dungeon_def.display_name,
+                            active_run.current_wave + 1,
+                            active_run.total_waves,
+                            wave.name
+                        );
+                        let settlement = run_pve_battle_panel(
+                            &mut ctx,
+                            &author,
+                            panel_msg,
+                            &mut is_initial_reply,
+                            Some(&intro),
+                        )
+                        .await?;
+                        let Some(outcome) = settlement else {
+                            break;
+                        };
+                        let Some(reloaded) =
+                            ctx.db().characters().get_by_user(&user_id_str).await?
+                        else {
+                            break;
+                        };
+                        character = reloaded;
+
+                        if !character.alive
+                            || outcome.status == BattleSessionStatus::DefeatHeroPermadeath
+                            || outcome.dungeon_chest.is_some()
+                            || character.active_dungeon.is_none()
+                        {
+                            break;
+                        }
+
+                        if outcome.status == BattleSessionStatus::Fled {
+                            note = "🏃 Você recuou da onda! Descanse, explore ou tente novamente."
+                                .to_string();
+                        } else {
+                            note = format!(
+                                "🔥 Onda `{}` vencida! Prepare-se para a próxima onda.",
+                                active_run.current_wave + 1
+                            );
+                        }
+                        // Send a fresh follow-up checkpoint hub since the battle message was finalized with victory/flee summary
+                        let rest_now = character
+                            .active_dungeon
+                            .as_ref()
+                            .is_some_and(|r| r.rest_used_on_wave);
+                        *panel_msg = ctx
+                            .send(
+                                Response::from(build_dungeon_hub_embed(&author, &character, &note))
+                                    .set_components(build_dungeon_hub_rows(rest_now, false)),
+                            )
+                            .await?;
+                        panel_owner_ctx = ctx.clone();
+                        is_initial_reply = false;
+                    }
+                    Err(SessionError::BattleInProgress) => {
+                        drop(click_lock);
+                        ctx = int_ctx.clone();
+                        is_initial_reply = true;
+                        let _ = run_pve_battle_panel(
+                            &mut ctx,
+                            &author,
+                            panel_msg,
+                            &mut is_initial_reply,
+                            Some("⚔️ Combate já em andamento!"),
+                        )
+                        .await?;
+                        break;
+                    }
+                    Err(err) => {
+                        character = fresh_char;
+                        note = format!("⚠️ {err}");
+                        ctx = int_ctx.clone();
+                        panel_owner_ctx = int_ctx;
+                        is_initial_reply = true;
+                        drop(click_lock);
+                    }
+                }
+            }
+            _ => {
+                int_ctx
+                    .update_message(
+                        Response::from(build_dungeon_hub_embed(
+                            &author,
                             &fresh_char,
-                            "⏸️ **Expedição pausada por tempo esgotado.** Retome com `/dungeon acao:avancar`.",
+                            "🚪 **Expedição pausada.** Use `/dungeon acao:avancar` ou o Cockpit Web quando quiser continuar!",
                         ))
-                        .set_components(build_checkpoint_rows(rest_used, true)),
+                        .set_components(build_dungeon_hub_rows(rest_used, true)),
                     )
                     .await
                     .ok();
-                break false;
-            };
-
-            let data = collected.parse_message_component_data()?;
-            let mut int_ctx = CommandContext::from_with_interaction(&ctx, Box::new(collected));
-
-            match data.custom_id.as_str() {
-                "dungeon_next_wave" => {
-                    int_ctx
-                        .update_message(
-                            Response::from(make_checkpoint_embed(
-                                &fresh_char,
-                                "🔥 Avançando para a próxima onda...",
-                            ))
-                            .set_components(build_checkpoint_rows(rest_used, true)),
-                        )
-                        .await
-                        .ok();
-                    ctx = int_ctx;
-                    break true;
-                }
-                "dungeon_rest" => {
-                    let mut reloaded = match int_ctx
-                        .db()
-                        .characters()
-                        .get_by_user(&author.id.to_string())
-                        .await?
-                    {
-                        Some(c) => c,
-                        None => break false,
-                    };
-                    match rest_at_dungeon_checkpoint(&mut reloaded) {
-                        Ok(rest) => {
-                            int_ctx.db().characters().save(reloaded.clone()).await?;
-                            fresh_char = reloaded;
-                            rest_used = true;
-                            checkpoint_note = format!(
-                                "🏕️ **Descanso concluído:** `+{} Resistência`, `+{} Éter`!",
-                                rest.resistance_healed, rest.ether_healed
-                            );
-                        }
-                        Err(err) => {
-                            rest_used = true;
-                            checkpoint_note = format!("⚠️ {err}");
-                        }
-                    }
-                    int_ctx
-                        .update_message(
-                            Response::from(make_checkpoint_embed(&fresh_char, &checkpoint_note))
-                                .set_components(build_checkpoint_rows(rest_used, false)),
-                        )
-                        .await
-                        .ok();
-                    ctx = int_ctx.clone();
-                    panel_owner_ctx = int_ctx;
-                    is_initial_reply = true;
-                }
-                _ => {
-                    int_ctx
-                        .update_message(
-                            Response::from(make_checkpoint_embed(
-                                &fresh_char,
-                                "🚪 **Expedição pausada.** Use `/dungeon acao:avancar` quando quiser continuar!",
-                            ))
-                            .set_components(build_checkpoint_rows(rest_used, true)),
-                        )
-                        .await
-                        .ok();
-                    break false;
-                }
+                drop(click_lock);
+                break;
             }
-        };
-
-        if !should_continue_outer {
-            break;
         }
     }
 

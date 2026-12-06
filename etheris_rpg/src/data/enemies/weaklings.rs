@@ -559,7 +559,11 @@ make_enemy!(
         base_probability: Probability::ALWAYS,
         brain: BrainKind::Simple,
         boss: None,
-        regions: &[(WorldRegion::Tenypt, 1), (WorldRegion::Murkswamp, 6)],
+        regions: &[
+            (WorldRegion::Tenypt, 1),
+            (WorldRegion::Murkswamp, 6),
+            (WorldRegion::AmeliaCitadel, 4),
+        ],
         personalities: &[Personality::Intelligence, Personality::Insanity],
         potential: EnemyPotential::High,
         immunities: BodyImmunities::new()

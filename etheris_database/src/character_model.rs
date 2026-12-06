@@ -323,11 +323,23 @@ pub struct CharacterModel {
     #[serde(default)]
     pub quests: etheris_core::CharacterQuests,
     #[serde(default)]
+    pub party: etheris_core::PartyState,
+    #[serde(default)]
+    pub active_grid: Option<etheris_core::ActiveGridSession>,
+    #[serde(default)]
+    pub active_battle: Option<etheris_core::ActiveBattleSession>,
+    #[serde(default = "_default_provisions")]
+    pub provisions: u32,
+    #[serde(default)]
     pub version: u64,
 }
 
 const fn _default_generation() -> u32 {
     1
+}
+
+const fn _default_provisions() -> u32 {
+    10
 }
 
 impl CharacterModel {
@@ -345,7 +357,7 @@ impl CharacterModel {
             rng.gen_range(80..120)
         };
 
-        Self {
+        let mut model = Self {
             id: ObjectId::new(),
             account_id: None,
             generation: 1,
@@ -413,7 +425,145 @@ impl CharacterModel {
             active_dungeon: None,
             active_autofarm: None,
             quests: etheris_core::CharacterQuests::default(),
+            party: etheris_core::PartyState::default(),
+            active_grid: None,
+            active_battle: None,
+            provisions: _default_provisions(),
             version: 0,
+        };
+        model.sync_hero_party_member();
+        model
+    }
+
+    pub fn active_combat_style(&self) -> etheris_core::CombatStyle {
+        crate::equipment_service::effective_character_loadout(self).active_combat_style()
+    }
+
+    pub fn appearance_summary(&self) -> String {
+        let scars = if self.appearance.scars.is_empty() {
+            "sem cicatrizes".to_string()
+        } else {
+            self.appearance.scars.join(", ")
+        };
+        let hair_rgb = self.appearance.hair_color.to_rgb_u8();
+        format!(
+            "Cabelo {}, olhos {}, {} (#{:02x}{:02x}{:02x})",
+            self.appearance.hair,
+            self.appearance.eyes,
+            scars,
+            hair_rgb.0[0],
+            hair_rgb.0[1],
+            hair_rgb.0[2]
+        )
+    }
+
+    pub fn to_hero_party_member(&self) -> etheris_core::PartyMemberState {
+        let snap = crate::combat_v2_service::build_player_combat_snapshot(self);
+        let res_val = crate::combat_v2_service::scale_stat_to_target_max(
+            self.stats.resistance,
+            snap.max_resistance,
+        );
+        let vit_val = crate::combat_v2_service::scale_stat_to_target_max(
+            self.stats.vitality,
+            snap.max_vitality,
+        );
+        let eth_val =
+            crate::combat_v2_service::scale_stat_to_target_max(self.stats.ether, snap.max_ether);
+
+        let existing_row = self
+            .party
+            .members
+            .iter()
+            .find(|m| matches!(m.origin, etheris_core::PartyMemberOrigin::Hero))
+            .map(|m| m.row)
+            .unwrap_or(etheris_core::PartyRow::Frontline);
+
+        let status = if !self.alive || self.stats.vitality.value <= 0 {
+            etheris_core::PartyMemberStatus::Dead
+        } else {
+            etheris_core::PartyMemberStatus::Ready
+        };
+
+        let skills: Vec<String> = self
+            .skills
+            .iter()
+            .map(skill_kind_to_key)
+            .map(str::to_string)
+            .collect();
+
+        let level =
+            ((self.stats.strength_level + self.stats.health_level + self.stats.intelligence_level)
+                / 3)
+            .max(1);
+
+        etheris_core::PartyMemberState {
+            slot: 0,
+            id: "hero".to_string(),
+            name: self.name.clone(),
+            origin: etheris_core::PartyMemberOrigin::Hero,
+            row: existing_row,
+            status,
+            style: snap.combat_style,
+            level,
+            resistance: etheris_common::Attribute::new(res_val, snap.max_resistance),
+            vitality: etheris_common::Attribute::new(vit_val, snap.max_vitality),
+            ether: etheris_common::Attribute::new(eth_val, snap.max_ether),
+            attack_power: snap.attack_power,
+            defense: snap.defense,
+            skills,
+            portrait_key: None,
+        }
+    }
+
+    pub fn sync_hero_party_member(&mut self) {
+        let hero = self.to_hero_party_member();
+        if let Some(pos) = self
+            .party
+            .members
+            .iter()
+            .position(|m| matches!(m.origin, etheris_core::PartyMemberOrigin::Hero))
+        {
+            let prev_slot = self.party.members[pos].slot;
+            let mut updated = hero;
+            updated.slot = prev_slot;
+            self.party.hero_slot = prev_slot;
+            self.party.members[pos] = updated;
+        } else {
+            self.party.hero_slot = 0;
+            self.party.members.retain(|m| m.slot != 0);
+            self.party.members.insert(0, hero);
+        }
+    }
+
+    pub fn to_party_echo_summary(&self, cause: String) -> etheris_core::FallenCharacterSummary {
+        let skills: Vec<String> = self
+            .skills
+            .iter()
+            .map(skill_kind_to_key)
+            .map(str::to_string)
+            .collect();
+
+        etheris_core::FallenCharacterSummary {
+            character_id: self.id.to_hex(),
+            name: self.name.clone(),
+            generation: self.generation,
+            power_level: self.pl,
+            age: self.age(),
+            cause,
+            defeated_bosses: self
+                .defeated_bosses
+                .iter()
+                .map(|b| format!("{b:?}"))
+                .collect(),
+            died_at: self
+                .death_info
+                .as_ref()
+                .map(|d| d.date.0)
+                .unwrap_or_else(chrono::Utc::now),
+            points_awarded: 0,
+            style: self.active_combat_style(),
+            skills,
+            appearance_summary: Some(self.appearance_summary()),
         }
     }
 
@@ -672,6 +822,71 @@ impl CharacterModel {
     pub fn remove_battle_item(&mut self, item: Item, quantity: usize) {
         internal_remove_item(&mut self.battle_inventory, item, quantity);
     }
+}
+
+pub const fn skill_kind_to_key(skill: &SkillKind) -> &'static str {
+    match skill {
+        SkillKind::Debug => "debug",
+        SkillKind::AgorathForcedDuel => "agorath_forced_duel",
+        SkillKind::GarhyanRatSummon => "garhyan_rat_summon",
+        SkillKind::EthriaAdaptation => "ethria_adaptation",
+        SkillKind::ImbuedPunch => "imbued_punch",
+        SkillKind::SimpleCut => "simple_cut",
+        SkillKind::DefensiveJump => "defensive_jump",
+        SkillKind::TornadoKick => "tornado_kick",
+        SkillKind::Bite => "bite",
+        SkillKind::MirrorDamage => "mirror_damage",
+        SkillKind::ElectricSlap => "electric_slap",
+        SkillKind::Intimidation => "intimidation",
+        SkillKind::CyclonePush => "cyclone_push",
+        SkillKind::Suplex => "suplex",
+        SkillKind::BloodTheft => "blood_theft",
+        SkillKind::InstinctiveReaction => "instinctive_reaction",
+        SkillKind::Overcoming => "overcoming",
+        SkillKind::FirePunch => "fire_punch",
+        SkillKind::Charge => "charge",
+        SkillKind::FlamingBall => "flaming_ball",
+        SkillKind::IcyShot => "icy_shot",
+        SkillKind::IcyBreath => "icy_breath",
+        SkillKind::WaterJet => "water_jet",
+        SkillKind::BloodSpear => "blood_spear",
+        SkillKind::WaterBlessing => "water_blessing",
+        SkillKind::Refresh => "refresh",
+        SkillKind::ResplendentPunch => "resplendent_punch",
+        SkillKind::Earthquake => "earthquake",
+        SkillKind::BloodDonation => "blood_donation",
+        SkillKind::WoundHealing => "wound_healing",
+        SkillKind::TenkuKikan(_) => "tenku_kikan",
+        SkillKind::YinYang => "yinyang",
+        SkillKind::AtomicHollow => "atomic_hollow",
+        SkillKind::ParalyzingBet => "paralyzing_bet",
+        SkillKind::FinalCrucifix => "final_crucifix",
+        SkillKind::EtherShadow => "ether_shadow",
+        SkillKind::CursedBlood => "cursed_blood",
+        SkillKind::Hakikotenchou => "hakikotenchou",
+        SkillKind::SkillMirror => "skill_mirror",
+        SkillKind::EtherFlow => "ether_flow",
+        SkillKind::Pyrotransmutation => "pyrotransmutation",
+        SkillKind::PoisonousGas => "poisonous_gas",
+        SkillKind::ThermalFists => "thermal_fists",
+    }
+}
+
+pub fn skill_kind_from_str(input: &str) -> Option<SkillKind> {
+    let norm = clear_string(input.trim()).replace(['-', ' '], "_");
+    if norm == "tapa_eletrico" || norm == "tapaeletrico" {
+        return Some(SkillKind::ElectricSlap);
+    }
+    if norm == "yin_yang" {
+        return Some(SkillKind::YinYang);
+    }
+    SkillKind::list().into_iter().find(|k| {
+        skill_kind_to_key(k) == norm
+            || clear_string(&format!("{k:?}"))
+                .replace("none", "")
+                .trim_matches(['(', ')'])
+                == norm.replace('_', "")
+    })
 }
 
 pub(crate) fn internal_get_inventory_item_by_name<'a>(
@@ -1075,5 +1290,42 @@ mod tests {
             .state
             .discovered_lore
             .contains(&"vinizi_chronicles".to_string()));
+    }
+
+    #[test]
+    fn test_character_model_legacy_defaults_and_revolution_roundtrip() {
+        let mut character = CharacterModel::new(
+            Id::new(88),
+            "Eleanor".into(),
+            vec![Personality::Courage],
+            vec![SkillKind::SimpleCut, SkillKind::EtherFlow],
+            Default::default(),
+        );
+        character.provisions = 7;
+        character.active_grid = etheris_core::start_grid_session(
+            etheris_core::GridSessionMode::Region(etheris_core::RegionId::AmeliaCitadel),
+        );
+
+        let doc = bson::to_document(&character).unwrap();
+        let decoded: CharacterModel = bson::from_document(doc.clone()).unwrap();
+        assert_eq!(decoded.provisions, 7);
+        assert_eq!(decoded.party.members.len(), 1);
+        assert!(decoded.active_grid.is_some());
+
+        let echo = character.to_party_echo_summary("Derrotada na Cidadela".into());
+        assert_eq!(echo.skills, vec!["simple_cut", "ether_flow"]);
+        assert!(echo.appearance_summary.is_some());
+
+        // Legacy doc without party, active_grid, active_battle, provisions
+        let mut legacy_doc = doc;
+        legacy_doc.remove("party");
+        legacy_doc.remove("active_grid");
+        legacy_doc.remove("active_battle");
+        legacy_doc.remove("provisions");
+        let legacy_decoded: CharacterModel = bson::from_document(legacy_doc).unwrap();
+        assert_eq!(legacy_decoded.provisions, 10);
+        assert!(legacy_decoded.party.members.is_empty());
+        assert!(legacy_decoded.active_grid.is_none());
+        assert!(legacy_decoded.active_battle.is_none());
     }
 }

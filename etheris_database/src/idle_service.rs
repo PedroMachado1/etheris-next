@@ -27,6 +27,9 @@ pub const fn world_region_to_core(region: WorldRegion) -> RegionId {
         WorldRegion::Sandywater => RegionId::Sandywater,
         WorldRegion::Midgrass => RegionId::Midgrass,
         WorldRegion::Wornpeaks => RegionId::Wornpeaks,
+        WorldRegion::AmeliaCitadel => RegionId::AmeliaCitadel,
+        WorldRegion::AbnegationVeil => RegionId::AbnegationVeil,
+        WorldRegion::PrimordialRift => RegionId::PrimordialRift,
     }
 }
 
@@ -47,6 +50,9 @@ pub const fn core_region_to_world(region: RegionId) -> WorldRegion {
         RegionId::Sandywater => WorldRegion::Sandywater,
         RegionId::Midgrass => WorldRegion::Midgrass,
         RegionId::Wornpeaks => WorldRegion::Wornpeaks,
+        RegionId::AmeliaCitadel => WorldRegion::AmeliaCitadel,
+        RegionId::AbnegationVeil => WorldRegion::AbnegationVeil,
+        RegionId::PrimordialRift => WorldRegion::PrimordialRift,
     }
 }
 
@@ -61,6 +67,8 @@ pub const fn region_kind_to_core(kind: RegionKind) -> BiomeKind {
         RegionKind::Mountains => BiomeKind::Mountains,
         RegionKind::Savannah => BiomeKind::Savannah,
         RegionKind::Tundra => BiomeKind::Tundra,
+        RegionKind::Citadel => BiomeKind::Citadel,
+        RegionKind::Rift => BiomeKind::Rift,
     }
 }
 

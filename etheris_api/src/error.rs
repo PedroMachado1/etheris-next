@@ -3,7 +3,7 @@ use axum::{
     response::{IntoResponse, Response},
     Json,
 };
-use etheris_database::common::ConcurrencyConflictError;
+use etheris_database::{common::ConcurrencyConflictError, session_service::SessionError};
 use serde::Serialize;
 
 #[derive(Debug, Clone)]
@@ -55,4 +55,23 @@ pub fn map_db_error(err: anyhow::Error) -> ApiError {
 
     tracing::error!(error = %err, "Database operation failed");
     ApiError::Internal("Erro interno ao acessar o banco de dados.".to_string())
+}
+
+pub fn map_session_error(err: SessionError) -> ApiError {
+    match err {
+        SessionError::Conflict(msg) => ApiError::Conflict(format!(
+            "Conflito de atualização simultânea (ex.: ação recente no Discord). {msg}"
+        )),
+        SessionError::CharacterNotFound => ApiError::NotFound(
+            "Nenhum personagem vivo encontrado para esta conta. Crie um personagem primeiro."
+                .to_string(),
+        ),
+        SessionError::NotFound(msg) => ApiError::NotFound(msg),
+        SessionError::Forbidden(msg) => ApiError::Forbidden(msg),
+        SessionError::Database(msg) => {
+            tracing::error!(error = %msg, "Session service database failure");
+            ApiError::Internal("Erro interno ao acessar o banco de dados.".to_string())
+        }
+        other => ApiError::BadRequest(other.to_string()),
+    }
 }

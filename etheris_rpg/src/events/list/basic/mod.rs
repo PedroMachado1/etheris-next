@@ -1,4 +1,5 @@
 pub mod desert;
+pub mod endgame;
 pub mod ethereal_forest;
 pub mod forest;
 pub mod general;

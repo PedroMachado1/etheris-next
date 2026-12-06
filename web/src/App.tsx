@@ -1,74 +1,90 @@
 import { useCallback, useEffect, useState } from 'react';
-import {
-  LayoutDashboard,
-  Pickaxe,
-  Shield,
-  Swords,
-  Trophy,
-  LogOut,
-  RefreshCw,
-} from 'lucide-react';
-import { api, ApiClientError } from './api/client';
-import type { AuthMeResponse, OverviewResponse } from './api/types';
+import { ApiClientError, gameApi } from './api/client';
+import type { AuthMeResponse, CockpitResponse } from './api/types';
+import { useCockpitSync } from './hooks/useCockpitSync';
+import { CharacterCreatorPage } from './pages/CharacterCreatorPage';
+import { CockpitPage } from './pages/CockpitPage';
 import { LoginPage } from './pages/LoginPage';
-import { OverviewPage } from './pages/OverviewPage';
-import { IdlePage } from './pages/IdlePage';
-import { EquipmentPage } from './pages/EquipmentPage';
-import { AutoFarmBestiaryPage } from './pages/AutoFarmBestiaryPage';
 import { RankingsPage } from './pages/RankingsPage';
-
-type TabKey = 'overview' | 'idle' | 'equipment' | 'autofarm' | 'rankings';
 
 export function App() {
   const [auth, setAuth] = useState<AuthMeResponse | null>(null);
-  const [overview, setOverview] = useState<OverviewResponse | null>(null);
-  const [tab, setTab] = useState<TabKey>('overview');
+  const [cockpit, setCockpit] = useState<CockpitResponse | null>(null);
   const [publicRankingsMode, setPublicRankingsMode] = useState(false);
-  const [notice, setNotice] = useState<{ kind: 'ok' | 'err' | 'conflict'; text: string } | null>(
-    null,
-  );
+  const [notice, setNotice] = useState<{
+    kind: 'ok' | 'err' | 'conflict';
+    text: string;
+  } | null>(null);
 
   const handleError = useCallback((err: unknown) => {
     if (err instanceof ApiClientError) {
       setNotice({
         kind: err.isConflict ? 'conflict' : 'err',
-        text: err.message,
+        text: err.isConflict
+          ? 'Estado atualizado no Discord/servidor (409). Sincronizando painel automaticamente...'
+          : err.message,
       });
     } else {
-      setNotice({ kind: 'err', text: 'Erro inesperado ao comunicar com a API.' });
+      setNotice({
+        kind: 'err',
+        text: 'Erro inesperado ao comunicar com a API do Etheris.',
+      });
     }
   }, []);
 
-  const loadSessionAndOverview = useCallback(async () => {
+  const { syncStatus, refreshCockpit, recordCockpitVersion } = useCockpitSync({
+    enabled: Boolean(auth?.authenticated),
+    onCockpitUpdate: (next) => {
+      setCockpit(next);
+    },
+    onSyncError: handleError,
+  });
+
+  const handleCockpitUpdate = useCallback(
+    (next: CockpitResponse, message?: string) => {
+      recordCockpitVersion(next);
+      setCockpit(next);
+      if (message) {
+        setNotice({ kind: 'ok', text: message });
+      }
+    },
+    [recordCockpitVersion],
+  );
+
+  const loadSessionAndCockpit = useCallback(async () => {
     try {
-      const me = await api.get<AuthMeResponse>('/api/auth/me');
+      const me = await gameApi.authMe();
       setAuth(me);
       if (me.authenticated) {
-        const ov = await api.get<OverviewResponse>('/api/me/overview');
-        setOverview(ov);
+        const next = await gameApi.getCockpit();
+        recordCockpitVersion(next);
+        setCockpit(next);
       } else {
-        setOverview(null);
+        setCockpit(null);
       }
     } catch (err) {
       handleError(err);
     }
-  }, [handleError]);
+  }, [handleError, recordCockpitVersion]);
 
   useEffect(() => {
-    void loadSessionAndOverview();
-  }, [loadSessionAndOverview]);
+    void loadSessionAndCockpit();
+  }, [loadSessionAndCockpit]);
 
   async function handleLogout() {
-    await api.post('/api/auth/logout');
+    await gameApi.logout();
     setAuth((prev) => (prev ? { ...prev, authenticated: false, user: null } : null));
-    setOverview(null);
+    setCockpit(null);
     setPublicRankingsMode(false);
+    setNotice(null);
   }
 
   if (!auth) {
     return (
-      <div className="min-h-screen flex items-center justify-center text-sm text-slate-400">
-        Conectando ao Etheris Next...
+      <div className="min-h-screen flex items-center justify-center p-6">
+        <div className="stone-frame px-6 py-4 font-pixel text-xs text-amber-200">
+          Conectando ao Etheris Revolution...
+        </div>
       </div>
     );
   }
@@ -76,7 +92,7 @@ export function App() {
   if (!auth.authenticated) {
     if (publicRankingsMode) {
       return (
-        <div className="max-w-5xl mx-auto p-6">
+        <div className="max-w-5xl mx-auto p-4 sm:p-6">
           <RankingsPage
             showBackToLogin
             onBack={() => setPublicRankingsMode(false)}
@@ -89,150 +105,64 @@ export function App() {
       <LoginPage
         oauthConfigured={auth.oauth_configured}
         devLoginEnabled={auth.dev_login_enabled}
-        onLoggedIn={loadSessionAndOverview}
+        onLoggedIn={loadSessionAndCockpit}
         onOpenRankings={() => setPublicRankingsMode(true)}
       />
     );
   }
 
-  const navItems: { key: TabKey; label: string; icon: typeof LayoutDashboard }[] = [
-    { key: 'overview', label: 'Visão Geral', icon: LayoutDashboard },
-    { key: 'idle', label: 'Idle & Profissões', icon: Pickaxe },
-    { key: 'equipment', label: 'Equipamentos & Forja', icon: Shield },
-    { key: 'autofarm', label: 'Auto-Farm & Bestiário', icon: Swords },
-    { key: 'rankings', label: 'Rankings', icon: Trophy },
-  ];
-
-  return (
-    <div className="min-h-screen flex flex-col">
-      <header className="border-b border-slate-800 bg-slate-950/90 backdrop-blur sticky top-0 z-20">
-        <div className="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <span className="text-lg font-bold tracking-tight text-white">Etheris Next</span>
-            <span className="text-xs px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">
-              Painel Web
-            </span>
-          </div>
-
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => void loadSessionAndOverview()}
-              title="Sincronizar com MongoDB"
-              className="rounded-lg border border-slate-800 bg-slate-900 hover:bg-slate-800 p-2 text-slate-300 cursor-pointer"
-            >
-              <RefreshCw className="w-4 h-4" />
-            </button>
-            {auth.user?.avatar_url && (
-              <img
-                src={auth.user.avatar_url}
-                alt={auth.user.username}
-                className="w-7 h-7 rounded-full border border-slate-700"
-              />
-            )}
-            <span className="text-xs font-medium text-slate-200">{auth.user?.username}</span>
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="inline-flex items-center gap-1 rounded-lg bg-slate-800 hover:bg-slate-700 px-2.5 py-1.5 text-xs text-slate-200 cursor-pointer"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              Sair
-            </button>
-          </div>
+  if (!cockpit) {
+    return (
+      <div className="min-h-screen flex items-center justify-center p-6">
+        <div className="stone-frame px-6 py-4 font-pixel text-xs text-amber-200">
+          Carregando Cockpit Underkeep...
         </div>
+      </div>
+    );
+  }
 
-        <nav className="max-w-6xl mx-auto px-4 pb-2 flex flex-wrap gap-1.5">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const active = tab === item.key;
-            return (
-              <button
-                key={item.key}
-                type="button"
-                onClick={() => {
-                  setNotice(null);
-                  setTab(item.key);
-                }}
-                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
-                  active
-                    ? 'bg-indigo-600 text-white'
-                    : 'text-slate-400 hover:text-white hover:bg-slate-800/70'
-                }`}
-              >
-                <Icon className="w-3.5 h-3.5" />
-                {item.label}
-              </button>
-            );
-          })}
-        </nav>
-      </header>
-
-      <main className="max-w-6xl w-full mx-auto px-4 py-6 space-y-5 flex-1">
+  if (!cockpit.character) {
+    return (
+      <div className="space-y-2">
         {notice && (
-          <div
-            className={`rounded-xl border px-4 py-3 text-xs flex items-center justify-between gap-3 ${
-              notice.kind === 'ok'
-                ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-200'
-                : notice.kind === 'conflict'
-                  ? 'border-amber-500/40 bg-amber-500/15 text-amber-200'
-                  : 'border-rose-500/40 bg-rose-500/10 text-rose-200'
-            }`}
-          >
-            <span>{notice.text}</span>
-            <div className="flex items-center gap-2 shrink-0">
-              {notice.kind === 'conflict' && (
-                <button
-                  type="button"
-                  onClick={() => void loadSessionAndOverview()}
-                  className="rounded-lg bg-amber-600 px-2.5 py-1 font-semibold text-white cursor-pointer"
-                >
-                  Recarregar
-                </button>
-              )}
+          <div className="max-w-6xl mx-auto px-4 pt-3">
+            <div className="stone-frame px-3 py-2 text-sm text-rose-200 border-rose-700 flex justify-between">
+              <span>{notice.text}</span>
               <button
                 type="button"
                 onClick={() => setNotice(null)}
-                className="text-slate-400 hover:text-white cursor-pointer"
+                className="stone-btn px-2 text-xs"
               >
                 ✕
               </button>
             </div>
           </div>
         )}
+        <CharacterCreatorPage
+          username={auth.user?.username ?? 'Aventureiro'}
+          account={cockpit.account}
+          onCreated={(next, msg) => handleCockpitUpdate(next, msg)}
+          onRefreshAccount={() => refreshCockpit('manual')}
+          onLogout={handleLogout}
+          onError={handleError}
+        />
+      </div>
+    );
+  }
 
-        {tab === 'overview' && overview && (
-          <OverviewPage
-            overview={overview}
-            onRefresh={loadSessionAndOverview}
-            onNotify={(text) => setNotice({ kind: 'ok', text })}
-            onError={handleError}
-          />
-        )}
-        {tab === 'idle' && (
-          <IdlePage
-            onRefreshOverview={loadSessionAndOverview}
-            onNotify={(text) => setNotice({ kind: 'ok', text })}
-            onError={handleError}
-          />
-        )}
-        {tab === 'equipment' && (
-          <EquipmentPage
-            onRefreshOverview={loadSessionAndOverview}
-            onNotify={(text) => setNotice({ kind: 'ok', text })}
-            onError={handleError}
-          />
-        )}
-        {tab === 'autofarm' && (
-          <AutoFarmBestiaryPage
-            onRefreshOverview={loadSessionAndOverview}
-            onNotify={(text) => setNotice({ kind: 'ok', text })}
-            onError={handleError}
-          />
-        )}
-        {tab === 'rankings' && <RankingsPage onError={handleError} />}
-      </main>
-    </div>
+  return (
+    <CockpitPage
+      user={auth.user}
+      cockpit={cockpit}
+      syncStatus={syncStatus}
+      notice={notice}
+      onDismissNotice={() => setNotice(null)}
+      onNotify={(text) => setNotice({ kind: 'ok', text })}
+      onError={handleError}
+      onCockpitUpdate={handleCockpitUpdate}
+      onSyncNow={() => refreshCockpit('manual')}
+      onLogout={handleLogout}
+    />
   );
 }
 

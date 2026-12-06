@@ -16,7 +16,7 @@ use crate::{
     idle_service::world_region_to_core,
 };
 
-fn all_boss_keys() -> [&'static str; 6] {
+fn all_boss_keys() -> [&'static str; 8] {
     [
         boss_kind_to_key(BossKind::Garhyan),
         boss_kind_to_key(BossKind::Agorath),
@@ -24,6 +24,8 @@ fn all_boss_keys() -> [&'static str; 6] {
         boss_kind_to_key(BossKind::Ethria),
         boss_kind_to_key(BossKind::MicrolordDiabolius),
         boss_kind_to_key(BossKind::MacrolordVastorrant),
+        boss_kind_to_key(BossKind::AmeliaEcho),
+        boss_kind_to_key(BossKind::Yiuricat),
     ]
 }
 

@@ -425,7 +425,7 @@ pub async fn quests(
             ctx.reply(
                 Response::new_user_reply(
                     &author,
-                    "informe em **alvo** qual quest de Boss ativa deseja desafiar (ex: `ethria`, `diabolius`, `vastorrant`).",
+                    "informe em **alvo** qual quest de Boss ativa deseja desafiar (ex: `ethria`, `diabolius`, `vastorrant`, `amelia`, `yiuricat`).",
                 )
                 .add_emoji_prefix(emojis::ERROR),
             )

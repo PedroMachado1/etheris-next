@@ -303,7 +303,7 @@ pub const ALL_PROFESSION_ACTIONS: &[ProfessionAction] = &[
         base_interval_ms: 7000,
         base_xp: 125,
         base_mastery_xp: 75,
-        allowed_biomes: &[BiomeKind::Desert, BiomeKind::Mountains],
+        allowed_biomes: &[BiomeKind::Desert, BiomeKind::Mountains, BiomeKind::Citadel],
         inputs: &[],
         output_item_id: "gold_ore",
         output_quantity: 1,
@@ -317,11 +317,44 @@ pub const ALL_PROFESSION_ACTIONS: &[ProfessionAction] = &[
         base_interval_ms: 8500,
         base_xp: 210,
         base_mastery_xp: 110,
-        allowed_biomes: &[BiomeKind::Mountains, BiomeKind::Tundra],
+        allowed_biomes: &[
+            BiomeKind::Mountains,
+            BiomeKind::Tundra,
+            BiomeKind::Citadel,
+            BiomeKind::Rift,
+        ],
         inputs: &[],
         output_item_id: "diamond_ore",
         output_quantity: 1,
         secondary_drop: Some(SecondaryDropSpec::new("gold_ore", 0.10)),
+    },
+    ProfessionAction {
+        id: "mine_citadel_relics",
+        profession: ProfessionKind::Mining,
+        display_name: "Fragmentos da Cidadela",
+        required_level: 82,
+        base_interval_ms: 8800,
+        base_xp: 245,
+        base_mastery_xp: 125,
+        allowed_biomes: &[BiomeKind::Citadel],
+        inputs: &[],
+        output_item_id: "amelia_crown_shard",
+        output_quantity: 1,
+        secondary_drop: Some(SecondaryDropSpec::new("gold_ore", 0.20)),
+    },
+    ProfessionAction {
+        id: "mine_rift_essence",
+        profession: ProfessionKind::Mining,
+        display_name: "Veio da Fenda Etérea",
+        required_level: 88,
+        base_interval_ms: 9200,
+        base_xp: 280,
+        base_mastery_xp: 140,
+        allowed_biomes: &[BiomeKind::Rift],
+        inputs: &[],
+        output_item_id: "rift_essence",
+        output_quantity: 1,
+        secondary_drop: Some(SecondaryDropSpec::new("ether_dust", 0.25)),
     },
     // --- Woodcutting (4) ---
     ProfessionAction {
@@ -374,11 +407,30 @@ pub const ALL_PROFESSION_ACTIONS: &[ProfessionAction] = &[
         base_interval_ms: 7500,
         base_xp: 165,
         base_mastery_xp: 92,
-        allowed_biomes: &[BiomeKind::EtherealForest, BiomeKind::Tundra],
+        allowed_biomes: &[
+            BiomeKind::EtherealForest,
+            BiomeKind::Tundra,
+            BiomeKind::Citadel,
+            BiomeKind::Rift,
+        ],
         inputs: &[],
         output_item_id: "ether_wood_log",
         output_quantity: 1,
         secondary_drop: Some(SecondaryDropSpec::new("ether_dust", 0.10)),
+    },
+    ProfessionAction {
+        id: "chop_citadel_timber",
+        profession: ProfessionKind::Woodcutting,
+        display_name: "Vigas Ancestrais da Cidadela",
+        required_level: 82,
+        base_interval_ms: 8400,
+        base_xp: 235,
+        base_mastery_xp: 120,
+        allowed_biomes: &[BiomeKind::Citadel, BiomeKind::Rift],
+        inputs: &[],
+        output_item_id: "ether_wood_log",
+        output_quantity: 1,
+        secondary_drop: Some(SecondaryDropSpec::new("rift_essence", 0.15)),
     },
     // --- Fishing (5) ---
     ProfessionAction {
@@ -445,11 +497,29 @@ pub const ALL_PROFESSION_ACTIONS: &[ProfessionAction] = &[
         base_interval_ms: 8200,
         base_xp: 215,
         base_mastery_xp: 115,
-        allowed_biomes: &[BiomeKind::EtherealForest],
+        allowed_biomes: &[
+            BiomeKind::EtherealForest,
+            BiomeKind::Citadel,
+            BiomeKind::Rift,
+        ],
         inputs: &[],
         output_item_id: "ether_eel",
         output_quantity: 1,
         secondary_drop: Some(SecondaryDropSpec::new("stardust", 0.12)),
+    },
+    ProfessionAction {
+        id: "fish_rift_leviathan",
+        profession: ProfessionKind::Fishing,
+        display_name: "Enguia Abissal da Fenda",
+        required_level: 85,
+        base_interval_ms: 8800,
+        base_xp: 255,
+        base_mastery_xp: 130,
+        allowed_biomes: &[BiomeKind::Rift, BiomeKind::Citadel],
+        inputs: &[],
+        output_item_id: "ether_eel",
+        output_quantity: 1,
+        secondary_drop: Some(SecondaryDropSpec::new("rift_essence", 0.18)),
     },
     // --- Herbalism (5) ---
     ProfessionAction {
@@ -516,11 +586,29 @@ pub const ALL_PROFESSION_ACTIONS: &[ProfessionAction] = &[
         base_interval_ms: 8200,
         base_xp: 210,
         base_mastery_xp: 112,
-        allowed_biomes: &[BiomeKind::EtherealForest],
+        allowed_biomes: &[
+            BiomeKind::EtherealForest,
+            BiomeKind::Citadel,
+            BiomeKind::Rift,
+        ],
         inputs: &[],
         output_item_id: "ether_blossom",
         output_quantity: 1,
         secondary_drop: Some(SecondaryDropSpec::new("stardust", 0.10)),
+    },
+    ProfessionAction {
+        id: "herb_veil_bloom",
+        profession: ProfessionKind::Herbalism,
+        display_name: "Flor do Véu Primordial",
+        required_level: 85,
+        base_interval_ms: 8600,
+        base_xp: 250,
+        base_mastery_xp: 128,
+        allowed_biomes: &[BiomeKind::Rift, BiomeKind::Citadel],
+        inputs: &[],
+        output_item_id: "ether_blossom",
+        output_quantity: 1,
+        secondary_drop: Some(SecondaryDropSpec::new("stardust", 0.22)),
     },
     // --- Hunting (5) ---
     ProfessionAction {
@@ -587,11 +675,29 @@ pub const ALL_PROFESSION_ACTIONS: &[ProfessionAction] = &[
         base_interval_ms: 8600,
         base_xp: 240,
         base_mastery_xp: 125,
-        allowed_biomes: &[BiomeKind::EtherealForest],
+        allowed_biomes: &[
+            BiomeKind::EtherealForest,
+            BiomeKind::Citadel,
+            BiomeKind::Rift,
+        ],
         inputs: &[],
         output_item_id: "ether_sinew",
         output_quantity: 1,
         secondary_drop: Some(SecondaryDropSpec::new("bone", 0.25)),
+    },
+    ProfessionAction {
+        id: "hunt_veil_prowler",
+        profession: ProfessionKind::Hunting,
+        display_name: "Predador do Véu",
+        required_level: 88,
+        base_interval_ms: 9200,
+        base_xp: 290,
+        base_mastery_xp: 145,
+        allowed_biomes: &[BiomeKind::Rift, BiomeKind::Citadel],
+        inputs: &[],
+        output_item_id: "abnegation_veil_cloth",
+        output_quantity: 1,
+        secondary_drop: Some(SecondaryDropSpec::new("ether_sinew", 0.30)),
     },
     // --- Smithing (8) ---
     ProfessionAction {
@@ -1132,7 +1238,7 @@ mod tests {
 
     #[test]
     fn test_all_profession_actions_unique_ids_and_valid_ranges() {
-        assert_eq!(ALL_PROFESSION_ACTIONS.len(), 53);
+        assert_eq!(ALL_PROFESSION_ACTIONS.len(), 59);
         let mut ids = HashSet::new();
 
         for action in ALL_PROFESSION_ACTIONS {
@@ -1149,6 +1255,29 @@ mod tests {
                 !actions_for_profession(prof).is_empty(),
                 "Profession {prof:?} has no actions"
             );
+        }
+
+        for region in RegionId::ALL {
+            if !region.is_city() {
+                let gathering_count = ALL_PROFESSION_ACTIONS
+                    .iter()
+                    .filter(|a| {
+                        a.profession.category() == ProfessionCategory::Gathering
+                            && a.is_available_in_region(region)
+                    })
+                    .count();
+                let min_expected = match region.biome() {
+                    BiomeKind::Citadel | BiomeKind::Rift => 5,
+                    _ => 4,
+                };
+                assert!(
+                    gathering_count >= min_expected,
+                    "Region {:?} should have at least {} gathering nodes, found {}",
+                    region,
+                    min_expected,
+                    gathering_count
+                );
+            }
         }
     }
 

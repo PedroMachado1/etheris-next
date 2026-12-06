@@ -1,14 +1,18 @@
 pub mod account;
 pub mod autofarm;
 pub mod balance_sim;
+pub mod battle_session;
 pub mod bestiary;
 pub mod combat_v2;
 pub mod dungeons;
 pub mod equipment;
 pub mod event_log;
+pub mod factions;
+pub mod grid_map;
 pub mod idle;
 pub mod lineage;
 pub mod mastery;
+pub mod party;
 pub mod professions;
 pub mod quests;
 pub mod slayer;
@@ -17,14 +21,18 @@ pub mod world;
 pub use account::*;
 pub use autofarm::*;
 pub use balance_sim::*;
+pub use battle_session::*;
 pub use bestiary::*;
 pub use combat_v2::*;
 pub use dungeons::*;
 pub use equipment::*;
 pub use event_log::*;
+pub use factions::*;
+pub use grid_map::*;
 pub use idle::*;
 pub use lineage::*;
 pub use mastery::*;
+pub use party::*;
 pub use professions::*;
 pub use quests::*;
 pub use slayer::*;
@@ -47,6 +55,9 @@ mod tests {
             defeated_bosses: vec!["Garhyan".into()],
             died_at: chrono::Utc::now(),
             points_awarded: 0,
+            style: CombatStyle::Melee,
+            skills: vec!["simple_cut".into()],
+            appearance_summary: None,
         };
         let r1 = record_character_death(&mut acc, summary.clone(), &["bread".into()]);
         let r2 = record_character_death(&mut acc, summary, &["bread".into()]);
@@ -100,5 +111,32 @@ mod tests {
         assert_eq!(log.entries().len(), MAX_EVENT_LOG_ENTRIES);
         assert_eq!(log.entries().front().unwrap().message, "evento 5");
         assert_eq!(log.entries().back().unwrap().message, "evento 54");
+    }
+
+    #[test]
+    fn test_fallen_character_summary_legacy_serde_defaults() {
+        use serde::Deserialize;
+
+        use crate::account::test_serde::Val;
+
+        let legacy_val = Val::Map(vec![
+            ("character_id".into(), Val::Str("c_old".into())),
+            ("name".into(), Val::Str("Antigo".into())),
+            ("generation".into(), Val::U64(1)),
+            ("power_level".into(), Val::I64(90)),
+            ("age".into(), Val::I64(20)),
+            ("cause".into(), Val::Str("Queda".into())),
+            ("defeated_bosses".into(), Val::Seq(vec![])),
+            ("died_at".into(), Val::Str("2026-12-05T12:00:00Z".into())),
+            ("points_awarded".into(), Val::U64(38)),
+        ]);
+        let decoded = FallenCharacterSummary::deserialize(legacy_val).unwrap();
+        assert_eq!(decoded.style, CombatStyle::Melee);
+        assert!(decoded.skills.is_empty());
+        assert!(decoded.appearance_summary.is_none());
+
+        let echo = build_echo_member_from_fallen(&decoded, 1, PartyRow::Backline);
+        assert_eq!(echo.id, "echo:c_old");
+        assert!(!echo.skills.is_empty());
     }
 }

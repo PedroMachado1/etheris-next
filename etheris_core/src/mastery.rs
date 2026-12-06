@@ -587,7 +587,11 @@ mod tests {
     fn test_mastery_pool_checkpoints_trigger_and_log_once() {
         let mut acc = AccountState::new("u1".into());
         let max_mining = max_pool_xp(ProfessionKind::Mining);
-        assert_eq!(max_mining, 7 * MAX_POOL_XP_PER_ACTION);
+        assert_eq!(
+            max_mining,
+            crate::professions::actions_for_profession(ProfessionKind::Mining).len() as u64
+                * MAX_POOL_XP_PER_ACTION
+        );
 
         // Give enough node XP so pool crosses 10% (which requires node_xp * 0.25 >= 10% of max_pool)
         let needed_node_xp = (max_mining / 10) * 4;

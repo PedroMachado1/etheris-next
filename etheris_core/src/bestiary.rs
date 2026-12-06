@@ -195,6 +195,31 @@ pub const LORE_ENTRIES: &[LoreCodexEntry] = &[
         title: "Códice da Ascensão de Vastorránt",
         summary: "Os registros finais da Fenda Celestial de Starbreeze — o plano insano de Macrolorde Vastorránt para romper o próprio céu de Etheris.",
     },
+    LoreCodexEntry {
+        id: "amelia_chronicle",
+        title: "Crônica da Soberana Amelia",
+        summary: "Testamentos gravados nos pilares partidos da Cidadela de Amelia, narrando o sacrifício da última rainha para conter a fenda primordial.",
+    },
+    LoreCodexEntry {
+        id: "yiuricat_awakening",
+        title: "O Despertar de Yiuricat",
+        summary: "Tábua oculta do Altar da Abnegação revelando a verdadeira face de Yiuricat, o arauto silencioso além dos gelos eternos.",
+    },
+    LoreCodexEntry {
+        id: "metrolis_order_charter",
+        title: "Carta da Ordem de Metrolis",
+        summary: "O juramento cívico e militar firmado entre Metrolis e Sword Town para proteger os viajantes contra cultos e sindicatos criminosos.",
+    },
+    LoreCodexEntry {
+        id: "ether_guardians_codex",
+        title: "Códice dos Guardiões do Éter",
+        summary: "Tratados astrais preservados em Ethergrove sobre a harmonização de bênçãos, sobrecarga controlada e contenção de fendas.",
+    },
+    LoreCodexEntry {
+        id: "primordial_rift_log",
+        title: "Registros da Fenda Primordial",
+        summary: "Diários das expedições pioneiras à fissura central onde ecos de linhagens tombadas e forças primordiais convergem.",
+    },
 ];
 
 pub fn get_lore_entry(id: &str) -> Option<&'static LoreCodexEntry> {

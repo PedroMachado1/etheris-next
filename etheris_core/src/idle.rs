@@ -763,4 +763,51 @@ mod tests {
             Err(IdleError::MissingIngredients { .. })
         ));
     }
+
+    #[test]
+    fn test_endgame_citadel_and_rift_gathering_nodes() {
+        let mut profs = CharacterProfessions::default();
+        profs.add_xp(ProfessionKind::Mining, crate::professions::xp_for_level(90));
+        profs.add_xp(
+            ProfessionKind::Hunting,
+            crate::professions::xp_for_level(90),
+        );
+        let stock = BTreeMap::new();
+        let now = Utc::now();
+
+        assert!(start_idle_session(
+            &profs,
+            &stock,
+            "mine_citadel_relics",
+            RegionId::AmeliaCitadel,
+            now
+        )
+        .is_ok());
+        assert!(matches!(
+            start_idle_session(
+                &profs,
+                &stock,
+                "mine_citadel_relics",
+                RegionId::AbnegationVeil,
+                now
+            ),
+            Err(IdleError::BiomeIncompatible { .. })
+        ));
+        assert!(start_idle_session(
+            &profs,
+            &stock,
+            "mine_rift_essence",
+            RegionId::PrimordialRift,
+            now
+        )
+        .is_ok());
+        assert!(start_idle_session(
+            &profs,
+            &stock,
+            "hunt_veil_prowler",
+            RegionId::AbnegationVeil,
+            now
+        )
+        .is_ok());
+    }
 }

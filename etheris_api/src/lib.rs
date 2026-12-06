@@ -30,6 +30,117 @@ pub fn build_router(state: AppState) -> Router {
         .route("/rankings", get(routes::rankings::get_rankings))
         .route("/me/overview", get(routes::overview::get_overview))
         .route("/me/avatar.png", get(routes::overview::get_avatar))
+        .route("/cockpit", get(routes::cockpit::get_cockpit))
+        .route("/state/version", get(routes::cockpit::get_state_version))
+        .route("/state/stream", get(routes::cockpit::get_state_stream))
+        .route(
+            "/character/creation-options",
+            get(routes::character::get_creation_options),
+        )
+        .route(
+            "/character/appearance/preview",
+            get(routes::character::preview_appearance),
+        )
+        .route(
+            "/character/create",
+            post(routes::character::create_character),
+        )
+        .route("/character/rest", post(routes::character::rest))
+        .route("/character/meditate", post(routes::character::meditate))
+        .route("/character/train", post(routes::character::train))
+        .route("/character/study", post(routes::character::study))
+        .route("/character/daily", post(routes::character::daily))
+        .route(
+            "/character/allocate",
+            post(routes::character::allocate_battle_item),
+        )
+        .route(
+            "/character/deallocate",
+            post(routes::character::deallocate_battle_item),
+        )
+        .route("/character/skills", get(routes::character::get_skills))
+        .route(
+            "/character/skills/learn",
+            post(routes::character::post_learn_skill),
+        )
+        .route(
+            "/character/skills/toggle",
+            post(routes::character::post_toggle_skill),
+        )
+        .route(
+            "/character/blessings/toggle",
+            post(routes::character::post_toggle_blessing),
+        )
+        .route("/grid/move", post(routes::grid::post_grid_move))
+        .route("/grid/interact", post(routes::grid::post_grid_interact))
+        .route("/grid/dialogue", post(routes::grid::post_grid_dialogue))
+        .route("/grid/camp", post(routes::grid::post_grid_camp))
+        .route("/grid/wait", post(routes::grid::post_grid_wait))
+        .route("/world/map", get(routes::grid::get_world_map))
+        .route("/world/travel", post(routes::grid::post_world_travel))
+        .route("/dungeons", get(routes::grid::get_dungeons))
+        .route("/dungeons/enter", post(routes::grid::post_dungeon_enter))
+        .route(
+            "/dungeons/abandon",
+            post(routes::grid::post_dungeon_abandon),
+        )
+        .route("/battle/start", post(routes::battle::post_battle_start))
+        .route("/battle/action", post(routes::battle::post_battle_action))
+        .route("/party", get(routes::party::get_party))
+        .route("/party/recruit", post(routes::party::post_party_recruit))
+        .route(
+            "/party/summon-echo",
+            post(routes::party::post_party_summon_echo),
+        )
+        .route("/party/swap", post(routes::party::post_party_swap))
+        .route("/party/dismiss", post(routes::party::post_party_dismiss))
+        .route("/party/heal", post(routes::party::post_party_heal))
+        .route("/quests", get(routes::factions::get_quests))
+        .route("/quests/start", post(routes::factions::post_quest_start))
+        .route(
+            "/quests/deliver",
+            post(routes::factions::post_quest_deliver),
+        )
+        .route(
+            "/quests/abandon",
+            post(routes::factions::post_quest_abandon),
+        )
+        .route("/factions", get(routes::factions::get_factions))
+        .route(
+            "/factions/pledge",
+            post(routes::factions::post_faction_pledge),
+        )
+        .route(
+            "/factions/claim-ending",
+            post(routes::factions::post_claim_ending),
+        )
+        .route("/slayer", get(routes::factions::get_slayer))
+        .route(
+            "/slayer/contract",
+            post(routes::factions::post_slayer_contract),
+        )
+        .route("/slayer/reroll", post(routes::factions::post_slayer_reroll))
+        .route("/slayer/cancel", post(routes::factions::post_slayer_cancel))
+        .route("/slayer/buy", post(routes::factions::post_slayer_buy))
+        .route("/inventory/use", post(routes::economy::post_inventory_use))
+        .route(
+            "/inventory/read",
+            post(routes::economy::post_inventory_read),
+        )
+        .route(
+            "/craft",
+            get(routes::economy::get_craft).post(routes::economy::post_craft),
+        )
+        .route("/city", get(routes::economy::get_city))
+        .route("/city/buy", post(routes::economy::post_city_buy))
+        .route("/city/sell", post(routes::economy::post_city_sell))
+        .route("/city/work", post(routes::economy::post_city_work))
+        .route("/social/send", post(routes::economy::post_social_send))
+        .route("/pvp", get(routes::economy::get_pvp))
+        .route("/pvp/challenge", post(routes::economy::post_pvp_challenge))
+        .route("/pvp/accept", post(routes::economy::post_pvp_accept))
+        .route("/pvp/decline", post(routes::economy::post_pvp_decline))
+        .route("/pvp/turn", post(routes::economy::post_pvp_turn))
         .route(
             "/lineage/upgrade",
             post(routes::overview::post_lineage_upgrade),
@@ -98,7 +209,7 @@ mod tests {
 
     use axum::{
         body::{to_bytes, Body},
-        http::{Request, StatusCode},
+        http::{header, Request, StatusCode},
         Router,
     };
     use etheris_database::EtherisDatabase;
@@ -182,6 +293,7 @@ mod tests {
         assert_eq!(unauth.status(), StatusCode::UNAUTHORIZED);
 
         let dev_forbidden = app
+            .clone()
             .oneshot(
                 Request::builder()
                     .method("POST")
@@ -193,5 +305,120 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(dev_forbidden.status(), StatusCode::FORBIDDEN);
+
+        for (method, path) in [
+            ("GET", "/api/cockpit"),
+            ("GET", "/api/state/version"),
+            ("GET", "/api/state/stream"),
+            ("GET", "/api/character/creation-options"),
+            ("POST", "/api/character/create"),
+            ("GET", "/api/world/map"),
+            ("GET", "/api/dungeons"),
+            ("GET", "/api/party"),
+            ("GET", "/api/quests"),
+            ("GET", "/api/factions"),
+            ("GET", "/api/slayer"),
+            ("GET", "/api/craft"),
+            ("GET", "/api/city"),
+            ("GET", "/api/pvp"),
+        ] {
+            let res = app
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .method(method)
+                        .uri(path)
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(
+                res.status(),
+                StatusCode::UNAUTHORIZED,
+                "Expected 401 on {method} {path}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn appearance_preview_renders_valid_png_and_rejects_invalid_parts() {
+        let app = test_app(false).await;
+
+        let valid = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/character/appearance/preview?hair=short_1&eyes=1&eyebrow=default&face_cosmetic=glasses_1&head_cosmetic=empty&skin_color=%23ebbaa4&eye_color=%2336211c&hair_color=%23070c08")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(valid.status(), StatusCode::OK);
+        assert_eq!(
+            valid.headers().get(header::CONTENT_TYPE).unwrap(),
+            "image/png"
+        );
+        let bytes = to_bytes(valid.into_body(), 2 * 1024 * 1024).await.unwrap();
+        assert!(bytes.starts_with(b"\x89PNG\r\n\x1a\n"));
+
+        let invalid = app
+            .oneshot(
+                Request::builder()
+                    .uri("/api/character/appearance/preview?hair=nonexistent_hair")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(invalid.status(), StatusCode::BAD_REQUEST);
+    }
+
+    #[tokio::test]
+    async fn cas_conflict_errors_map_to_409_conflict_json() {
+        use axum::response::IntoResponse;
+        use etheris_database::{common::ConcurrencyConflictError, session_service::SessionError};
+
+        let db_err = crate::error::map_db_error(
+            ConcurrencyConflictError {
+                entity: "character",
+                id: "123".to_string(),
+                expected_version: 2,
+            }
+            .into(),
+        );
+        let res = db_err.into_response();
+        assert_eq!(res.status(), StatusCode::CONFLICT);
+        let body = to_bytes(res.into_body(), 4096).await.unwrap();
+        let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(json["code"], "conflict");
+
+        let sess_err = crate::error::map_session_error(SessionError::Conflict(
+            "versão divergente".to_string(),
+        ));
+        let res2 = sess_err.into_response();
+        assert_eq!(res2.status(), StatusCode::CONFLICT);
+        let body2 = to_bytes(res2.into_body(), 4096).await.unwrap();
+        let json2: serde_json::Value = serde_json::from_slice(&body2).unwrap();
+        assert_eq!(json2["code"], "conflict");
+    }
+
+    #[test]
+    fn cockpit_handles_null_character_and_hydrates_endgame_regions() {
+        use etheris_core::{AccountState, FactionId};
+        use etheris_data::world::regions::WorldRegion;
+
+        let mut acc = AccountState::new("1001".to_string());
+        acc.factions.pledged_faction = Some(FactionId::EtherGuardians);
+        let cockpit = crate::routes::cockpit::build_cockpit_response(&acc, None, 0);
+        assert!(cockpit.character.is_none());
+        assert!(cockpit.party.is_none());
+        assert!(cockpit.grid.is_none());
+        assert!(cockpit.battle.is_none());
+        assert_eq!(cockpit.account.factions.len(), 4);
+        assert_eq!(cockpit.account.pledged_faction, Some("ether_guardians"));
+        assert!(cockpit.can_claim_daily);
+        assert_eq!(WorldRegion::LIST.len(), 18);
     }
 }

@@ -143,6 +143,7 @@ impl Enemy {
 }
 
 pub mod bosses;
+pub mod endgame;
 pub mod special;
 pub mod weaklings;
 pub mod weaklings_plus;
@@ -158,6 +159,8 @@ pub static ALL_ENEMIES: Lazy<Vec<Enemy>> = Lazy::new(|| {
         bosses::ethria(),
         bosses::microlord_diabolius(),
         bosses::macrolord_vastorrant(),
+        bosses::amelia_echo(),
+        bosses::yiuricat(),
         // Weaklings
         weaklings::giant_rat(),
         weaklings::greenagis_mutant(),
@@ -208,6 +211,13 @@ pub static ALL_ENEMIES: Lazy<Vec<Enemy>> = Lazy::new(|| {
         weaks::ethereal_hunter(),
         weaks::corrupt_monk(),
         weaks::etherking(),
+        // Endgame
+        endgame::citadel_sentinel(),
+        endgame::shattered_archivist(),
+        endgame::veil_warden(),
+        endgame::abnegation_zealot(),
+        endgame::rift_stalker(),
+        endgame::primordial_colossus(),
     ]
     .to_vec()
 });

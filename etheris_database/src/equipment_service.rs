@@ -21,6 +21,22 @@ pub const fn boss_kind_to_key(boss: BossKind) -> &'static str {
         BossKind::Ethria => "ethria",
         BossKind::MicrolordDiabolius => "microlord_diabolius",
         BossKind::MacrolordVastorrant => "macrolord_vastorrant",
+        BossKind::AmeliaEcho => "amelia_echo",
+        BossKind::Yiuricat => "yiuricat",
+    }
+}
+
+pub fn key_to_boss_kind(key: &str) -> Option<BossKind> {
+    match key {
+        "garhyan" => Some(BossKind::Garhyan),
+        "agorath" => Some(BossKind::Agorath),
+        "orsinium" => Some(BossKind::Orsinium),
+        "ethria" => Some(BossKind::Ethria),
+        "microlord_diabolius" => Some(BossKind::MicrolordDiabolius),
+        "macrolord_vastorrant" => Some(BossKind::MacrolordVastorrant),
+        "amelia_echo" => Some(BossKind::AmeliaEcho),
+        "yiuricat" => Some(BossKind::Yiuricat),
+        _ => None,
     }
 }
 
@@ -788,6 +804,8 @@ mod tests {
             BossKind::Ethria,
             BossKind::MicrolordDiabolius,
             BossKind::MacrolordVastorrant,
+            BossKind::AmeliaEcho,
+            BossKind::Yiuricat,
         ] {
             let key = boss_kind_to_key(boss);
             assert!(

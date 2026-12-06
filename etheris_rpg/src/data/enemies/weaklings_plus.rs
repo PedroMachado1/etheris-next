@@ -285,7 +285,10 @@ make_enemy!(
         base_probability: Probability::ALWAYS,
         brain: BrainKind::Simple,
         boss: None,
-        regions: &[(WorldRegion::Icefields, 3)],
+        regions: &[
+            (WorldRegion::Icefields, 3),
+            (WorldRegion::AbnegationVeil, 4)
+        ],
         personalities: &[Personality::Courage],
         potential: EnemyPotential::Low,
         immunities: BodyImmunities::new().with_resistance(ImmunityKind::Electric, 0.5),
@@ -575,7 +578,11 @@ make_enemy!(
         base_probability: Probability::ALWAYS,
         brain: BrainKind::Simple,
         boss: None,
-        regions: &[(WorldRegion::Ethergrove, 1), (WorldRegion::Starbreeze, 3)],
+        regions: &[
+            (WorldRegion::Ethergrove, 1),
+            (WorldRegion::Starbreeze, 3),
+            (WorldRegion::PrimordialRift, 4),
+        ],
         personalities: &[Personality::Intelligence, Personality::Arrogance],
         potential: EnemyPotential::High,
         immunities: BodyImmunities::new().with_weakness(ImmunityKind::Poison, 0.5),
@@ -725,7 +732,7 @@ make_enemy!(
         base_probability: Probability::new(60),
         brain: BrainKind::Simple,
         boss: None,
-        regions: &[(WorldRegion::Wornpeaks, 2)],
+        regions: &[(WorldRegion::Wornpeaks, 2), (WorldRegion::AmeliaCitadel, 5)],
         personalities: &[Personality::Intelligence, Personality::Cowardice],
         potential: EnemyPotential::High,
         immunities: BodyImmunities::new()

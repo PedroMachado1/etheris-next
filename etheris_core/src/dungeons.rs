@@ -301,6 +301,128 @@ pub const ALL_DUNGEONS: &[DungeonDefinition] = &[
         relic_boss_key: "macrolord_vastorrant",
         relic_repeat_chance_pct: 35,
     },
+    DungeonDefinition {
+        id: "amelia_shattered_citadel",
+        display_name: "Cidadela Quebrada de Amelia",
+        emoji: "🏛️",
+        tier: 6,
+        region: RegionId::AmeliaCitadel,
+        recommended_pl: 680,
+        ap_cost: 4,
+        anomaly: BattleAnomaly::OverloadedArena,
+        waves: &[
+            DungeonWaveDef {
+                name: "Pátio Destruído",
+                enemy_ids: &["stone_golem", "echo_mimic"],
+                boss_barrier_override: 0,
+            },
+            DungeonWaveDef {
+                name: "Galeria dos Ecos",
+                enemy_ids: &["corrupt_monk", "ethereal_hunter"],
+                boss_barrier_override: 0,
+            },
+            DungeonWaveDef {
+                name: "Salão da Guarda Real",
+                enemy_ids: &["stone_golem", "mad_scientist"],
+                boss_barrier_override: 0,
+            },
+            DungeonWaveDef {
+                name: "Vanguarda Espectral",
+                enemy_ids: &["etherking"],
+                boss_barrier_override: 500,
+            },
+            DungeonWaveDef {
+                name: "Trono Partido de Amelia (Boss)",
+                enemy_ids: &["amelia_echo"],
+                boss_barrier_override: 1400,
+            },
+        ],
+        chest_orbs: (2600, 3800),
+        chest_xp: (1800, 2500),
+        chest_drops: &[
+            DungeonChestDrop {
+                item_id: "ethereal_ingot",
+                min_qty: 3,
+                max_qty: 5,
+                chance_pct: 100,
+            },
+            DungeonChestDrop {
+                item_id: "amelia_crown_shard",
+                min_qty: 1,
+                max_qty: 2,
+                chance_pct: 100,
+            },
+            DungeonChestDrop {
+                item_id: "party_elixir",
+                min_qty: 1,
+                max_qty: 2,
+                chance_pct: 85,
+            },
+        ],
+        relic_boss_key: "amelia_echo",
+        relic_repeat_chance_pct: 40,
+    },
+    DungeonDefinition {
+        id: "abnegation_altar",
+        display_name: "Altar da Abnegação",
+        emoji: "🌑",
+        tier: 7,
+        region: RegionId::AbnegationVeil,
+        recommended_pl: 820,
+        ap_cost: 5,
+        anomaly: BattleAnomaly::EtherealInstability,
+        waves: &[
+            DungeonWaveDef {
+                name: "Umbral da Abnegação",
+                enemy_ids: &["abominable_maquiran", "frost_shaman"],
+                boss_barrier_override: 0,
+            },
+            DungeonWaveDef {
+                name: "Corredor do Silêncio",
+                enemy_ids: &["corrupt_monk", "echo_mimic"],
+                boss_barrier_override: 0,
+            },
+            DungeonWaveDef {
+                name: "Núcleo da Distorção",
+                enemy_ids: &["ethereal_hunter", "mad_scientist"],
+                boss_barrier_override: 0,
+            },
+            DungeonWaveDef {
+                name: "Arautos do Véu",
+                enemy_ids: &["etherking", "stone_golem"],
+                boss_barrier_override: 700,
+            },
+            DungeonWaveDef {
+                name: "Altar de Yiuricat (Boss)",
+                enemy_ids: &["yiuricat"],
+                boss_barrier_override: 1850,
+            },
+        ],
+        chest_orbs: (3600, 5200),
+        chest_xp: (2600, 3600),
+        chest_drops: &[
+            DungeonChestDrop {
+                item_id: "abnegation_veil_cloth",
+                min_qty: 2,
+                max_qty: 3,
+                chance_pct: 100,
+            },
+            DungeonChestDrop {
+                item_id: "rift_essence",
+                min_qty: 2,
+                max_qty: 4,
+                chance_pct: 100,
+            },
+            DungeonChestDrop {
+                item_id: "cure_tonic",
+                min_qty: 2,
+                max_qty: 3,
+                chance_pct: 85,
+            },
+        ],
+        relic_boss_key: "yiuricat",
+        relic_repeat_chance_pct: 45,
+    },
 ];
 
 pub fn dungeon_bestiary_key(dungeon_id: &str) -> String {
@@ -383,7 +505,7 @@ mod tests {
 
     #[test]
     fn test_all_dungeons_valid_waves_unique_ids_and_relics() {
-        assert_eq!(ALL_DUNGEONS.len(), 5);
+        assert_eq!(ALL_DUNGEONS.len(), 7);
         let mut ids = HashSet::new();
         for d in ALL_DUNGEONS {
             assert!(ids.insert(d.id), "Duplicate dungeon id: {}", d.id);
@@ -424,6 +546,14 @@ mod tests {
         assert_eq!(
             find_dungeon_flexible("abismo etereo").map(|d| d.id),
             Some("ethereal_abyss")
+        );
+        assert_eq!(
+            find_dungeon_flexible("Cidadela Quebrada de Amelia").map(|d| d.id),
+            Some("amelia_shattered_citadel")
+        );
+        assert_eq!(
+            find_dungeon_flexible("Altar da Abnegacao").map(|d| d.id),
+            Some("abnegation_altar")
         );
         assert!(find_dungeon_flexible("inexistente").is_none());
     }

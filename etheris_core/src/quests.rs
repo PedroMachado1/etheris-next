@@ -650,6 +650,297 @@ pub const ALL_QUESTS: &[QuestDefinition] = &[
             lore_unlock: Some("vastorrant_ascension_codex"),
         },
     },
+    QuestDefinition {
+        id: "metrolis_order_vigil",
+        title: "Vigília da Ordem de Metrolis",
+        emoji: "🏛️",
+        category: QuestCategory::Faction,
+        scope: QuestScope::Character,
+        summary: "Aliste-se junto à Ordem de Metrolis para patrulhar as estradas e conter ameaças nas florestas vizinhas.",
+        recommended_pl: 80,
+        start_region: Some(RegionId::Metrolis),
+        boss_encounter_key: None,
+        boss_allowed_regions: &[],
+        prerequisites: &[],
+        stages: &[
+            QuestStageDef {
+                id: "report_metrolis",
+                title: "Juramento na Capital",
+                description: "Apresente-se no quartel da Ordem em Metrolis.",
+                hint_region: Some(RegionId::Metrolis),
+                objective: QuestObjective::VisitRegion {
+                    region: RegionId::Metrolis,
+                    description: "Visite Metrolis",
+                },
+            },
+            QuestStageDef {
+                id: "enlist_order",
+                title: "Selo da Patrulha",
+                description: "Aceite o protocolo de escolta com os oficiais da Ordem.",
+                hint_region: Some(RegionId::Metrolis),
+                objective: QuestObjective::EventFlag {
+                    flag: "order_enlisted",
+                    required_count: 1,
+                    description: "Confirme alistamento com a Ordem de Metrolis",
+                },
+            },
+            QuestStageDef {
+                id: "clear_forest_threats",
+                title: "Limpeza das Rotas",
+                description: "Derrote 3 Guardiões da Floresta corrompidos ao norte de Metrolis.",
+                hint_region: Some(RegionId::Gloomwood),
+                objective: QuestObjective::DefeatEnemy {
+                    enemy_id: "forest_guardian",
+                    required_kills: 3,
+                    description: "Derrote 3x Guardião da Floresta (`forest_guardian`)",
+                },
+            },
+        ],
+        rewards: QuestRewardDef {
+            orbs: 650,
+            xp: 420,
+            lineage_points: 30,
+            items: &[("camp_ration", 2), ("cure_tonic", 1), ("steel_bar", 2)],
+            lore_unlock: Some("metrolis_order_charter"),
+        },
+    },
+    QuestDefinition {
+        id: "ether_guardians_attunement",
+        title: "Sintonia dos Guardiões do Éter",
+        emoji: "🔮",
+        category: QuestCategory::Faction,
+        scope: QuestScope::World,
+        summary: "Colabore com os Guardiões do Éter entre Ethergrove e Starbreeze para estabilizar as correntes astrais.",
+        recommended_pl: 380,
+        start_region: Some(RegionId::Ethergrove),
+        boss_encounter_key: None,
+        boss_allowed_regions: &[],
+        prerequisites: &[QuestPrerequisite::MinPl(280)],
+        stages: &[
+            QuestStageDef {
+                id: "visit_ethergrove",
+                title: "Círculo de Ethergrove",
+                description: "Visite Ethergrove e sintonize seu grupo com os pilares etéreos.",
+                hint_region: Some(RegionId::Ethergrove),
+                objective: QuestObjective::VisitRegion {
+                    region: RegionId::Ethergrove,
+                    description: "Visite Ethergrove",
+                },
+            },
+            QuestStageDef {
+                id: "cull_hunters",
+                title: "Contenção Etérea",
+                description: "Derrote 3 Caçadores Etéreos descontrolados na floresta astral.",
+                hint_region: Some(RegionId::Ethergrove),
+                objective: QuestObjective::DefeatEnemy {
+                    enemy_id: "ethereal_hunter",
+                    required_kills: 3,
+                    description: "Derrote 3x Caçador Etéreo (`ethereal_hunter`)",
+                },
+            },
+            QuestStageDef {
+                id: "deliver_ether_dust",
+                title: "Oferenda Astral",
+                description: "Entregue 4x Pó de Éter no observatório de Starbreeze.",
+                hint_region: Some(RegionId::Starbreeze),
+                objective: QuestObjective::DeliverItem {
+                    item_id: "ether_dust",
+                    quantity: 4,
+                    required_region: Some(RegionId::Starbreeze),
+                    description: "Entregue 4x Pó de Éter em Starbreeze",
+                },
+            },
+        ],
+        rewards: QuestRewardDef {
+            orbs: 1500,
+            xp: 950,
+            lineage_points: 60,
+            items: &[("party_elixir", 2), ("stardust", 4)],
+            lore_unlock: Some("ether_guardians_codex"),
+        },
+    },
+    QuestDefinition {
+        id: "boss_amelia_citadel",
+        title: "O Eco da Soberana Amelia",
+        emoji: "🏛️",
+        category: QuestCategory::Boss,
+        scope: QuestScope::World,
+        summary: "Atravesse as montanhas até a Cidadela de Amelia e liberte o eco aprisionado da antiga soberana.",
+        recommended_pl: 680,
+        start_region: Some(RegionId::AmeliaCitadel),
+        boss_encounter_key: Some("amelia_echo"),
+        boss_allowed_regions: &[RegionId::AmeliaCitadel],
+        prerequisites: &[
+            QuestPrerequisite::DefeatedBoss("macrolord_vastorrant"),
+            QuestPrerequisite::MinPl(550),
+        ],
+        stages: &[
+            QuestStageDef {
+                id: "reach_amelia_citadel",
+                title: "Portões da Cidadela",
+                description: "Alcance a Cidadela de Amelia ao sul de Wornpeaks.",
+                hint_region: Some(RegionId::AmeliaCitadel),
+                objective: QuestObjective::VisitRegion {
+                    region: RegionId::AmeliaCitadel,
+                    description: "Visite Cidadela de Amelia",
+                },
+            },
+            QuestStageDef {
+                id: "defeat_echo_mimics",
+                title: "Ecos Distorcidos",
+                description: "Derrote 3 Ecos Mímicos que rondam as galerias reais.",
+                hint_region: Some(RegionId::AmeliaCitadel),
+                objective: QuestObjective::DefeatEnemy {
+                    enemy_id: "echo_mimic",
+                    required_kills: 3,
+                    description: "Derrote 3x Eco Mímico (`echo_mimic`)",
+                },
+            },
+            QuestStageDef {
+                id: "defeat_amelia_echo",
+                title: "Coroa Partida",
+                description: "Derrote o Eco de Amelia em sua cidadela.",
+                hint_region: Some(RegionId::AmeliaCitadel),
+                objective: QuestObjective::DefeatBoss {
+                    boss_key: "amelia_echo",
+                    description: "Derrote Eco de Amelia",
+                },
+            },
+        ],
+        rewards: QuestRewardDef {
+            orbs: 4200,
+            xp: 2500,
+            lineage_points: 160,
+            items: &[
+                ("amelia_crown_shard", 2),
+                ("party_elixir", 2),
+                ("ethereal_ingot", 4),
+            ],
+            lore_unlock: Some("amelia_chronicle"),
+        },
+    },
+    QuestDefinition {
+        id: "boss_yiuricat_abnegation",
+        title: "O Altar de Yiuricat",
+        emoji: "🌑",
+        category: QuestCategory::Boss,
+        scope: QuestScope::World,
+        summary: "Cruze o Véu da Abnegação além de Icefields e confronte Yiuricat em seu altar primordial.",
+        recommended_pl: 820,
+        start_region: Some(RegionId::AbnegationVeil),
+        boss_encounter_key: Some("yiuricat"),
+        boss_allowed_regions: &[RegionId::AbnegationVeil],
+        prerequisites: &[
+            QuestPrerequisite::DefeatedBoss("amelia_echo"),
+            QuestPrerequisite::CompletedQuest("corlyn_abnegation"),
+            QuestPrerequisite::MinPl(700),
+        ],
+        stages: &[
+            QuestStageDef {
+                id: "reach_abnegation_veil",
+                title: "Além do Véu",
+                description: "Adentre o Véu da Abnegação ao sul de Icefields.",
+                hint_region: Some(RegionId::AbnegationVeil),
+                objective: QuestObjective::VisitRegion {
+                    region: RegionId::AbnegationVeil,
+                    description: "Visite Véu da Abnegação",
+                },
+            },
+            QuestStageDef {
+                id: "defeat_maquirans",
+                title: "Sentinelas da Nevasca",
+                description: "Derrote 3 Abomináveis Ma'Quirans que guardam os pilares do véu.",
+                hint_region: Some(RegionId::AbnegationVeil),
+                objective: QuestObjective::DefeatEnemy {
+                    enemy_id: "abominable_maquiran",
+                    required_kills: 3,
+                    description: "Derrote 3x Abominável Ma'Quiran (`abominable_maquiran`)",
+                },
+            },
+            QuestStageDef {
+                id: "defeat_yiuricat",
+                title: "Crepúsculo da Abnegação",
+                description: "Derrote Yiuricat no Véu da Abnegação.",
+                hint_region: Some(RegionId::AbnegationVeil),
+                objective: QuestObjective::DefeatBoss {
+                    boss_key: "yiuricat",
+                    description: "Derrote Yiuricat",
+                },
+            },
+        ],
+        rewards: QuestRewardDef {
+            orbs: 5800,
+            xp: 3400,
+            lineage_points: 220,
+            items: &[
+                ("abnegation_veil_cloth", 2),
+                ("cure_tonic", 3),
+                ("invigorating_crystal", 3),
+            ],
+            lore_unlock: Some("yiuricat_awakening"),
+        },
+    },
+    QuestDefinition {
+        id: "primordial_rift_convergence",
+        title: "Convergência da Fenda Primordial",
+        emoji: "🌀",
+        category: QuestCategory::World,
+        scope: QuestScope::World,
+        summary: "Una os vestígios de Amelia e Yiuricat na Fenda Primordial para decidir o destino da própria linhagem de Etheris.",
+        recommended_pl: 900,
+        start_region: Some(RegionId::PrimordialRift),
+        boss_encounter_key: None,
+        boss_allowed_regions: &[],
+        prerequisites: &[
+            QuestPrerequisite::DefeatedBoss("amelia_echo"),
+            QuestPrerequisite::DefeatedBoss("yiuricat"),
+        ],
+        stages: &[
+            QuestStageDef {
+                id: "reach_primordial_rift",
+                title: "Núcleo da Fenda",
+                description: "Entre na Fenda Primordial entre a Cidadela de Amelia e o Véu da Abnegação.",
+                hint_region: Some(RegionId::PrimordialRift),
+                objective: QuestObjective::VisitRegion {
+                    region: RegionId::PrimordialRift,
+                    description: "Visite Fenda Primordial",
+                },
+            },
+            QuestStageDef {
+                id: "clear_abnegation_altar",
+                title: "Purificação do Altar",
+                description: "Conclua a Dungeon Altar da Abnegação em 5 ondas.",
+                hint_region: Some(RegionId::AbnegationVeil),
+                objective: QuestObjective::ClearDungeon {
+                    dungeon_id: "abnegation_altar",
+                    description: "Conclua a Dungeon Altar da Abnegação",
+                },
+            },
+            QuestStageDef {
+                id: "deliver_rift_essence",
+                title: "Selo do Destino",
+                description: "Entregue 3x Essência da Fenda no coração da Fenda Primordial.",
+                hint_region: Some(RegionId::PrimordialRift),
+                objective: QuestObjective::DeliverItem {
+                    item_id: "rift_essence",
+                    quantity: 3,
+                    required_region: Some(RegionId::PrimordialRift),
+                    description: "Entregue 3x Essência da Fenda na Fenda Primordial",
+                },
+            },
+        ],
+        rewards: QuestRewardDef {
+            orbs: 7500,
+            xp: 4500,
+            lineage_points: 300,
+            items: &[
+                ("rift_essence", 3),
+                ("party_elixir", 3),
+                ("intelligence_crystal", 3),
+            ],
+            lore_unlock: Some("primordial_rift_log"),
+        },
+    },
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -934,6 +1225,8 @@ fn boss_display_name(boss_key: &str) -> &'static str {
         "ethria" => "Evolucionária Ethria",
         "microlord_diabolius" => "Microlorde Diabolius",
         "macrolord_vastorrant" => "Macrolorde Vastorránt",
+        "amelia_echo" => "Eco de Amelia",
+        "yiuricat" => "Yiuricat",
         _ => "Boss Desconhecido",
     }
 }
@@ -1686,7 +1979,7 @@ mod tests {
 
     #[test]
     fn test_all_quests_catalog_integrity_and_unique_ids() {
-        assert_eq!(ALL_QUESTS.len(), 9);
+        assert_eq!(ALL_QUESTS.len(), 14);
         let mut ids = HashSet::new();
         let mut lore_ids = HashSet::new();
 
@@ -1696,7 +1989,7 @@ mod tests {
             let lore = q
                 .rewards
                 .lore_unlock
-                .expect("Every Phase 4 quest unlocks a unique lore entry");
+                .expect("Every quest unlocks a unique lore entry");
             assert!(lore_ids.insert(lore), "Duplicate lore unlock: {lore}");
             assert!(
                 get_lore_entry(lore).is_some(),
@@ -1705,7 +1998,7 @@ mod tests {
             );
         }
 
-        // All 6 bosses are referenced by formal quests
+        // All 8 bosses are referenced by formal quests
         for boss in [
             "garhyan",
             "agorath",
@@ -1713,6 +2006,8 @@ mod tests {
             "ethria",
             "microlord_diabolius",
             "macrolord_vastorrant",
+            "amelia_echo",
+            "yiuricat",
         ] {
             assert!(
                 ALL_QUESTS

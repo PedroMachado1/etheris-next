@@ -56,23 +56,33 @@ pub struct FighterData {
 }
 
 pub fn infer_enemy_combat_style(enemy: &Enemy) -> CombatStyle {
-    if matches!(
-        enemy.identifier,
-        "hunter"
-            | "newbie_hunter"
-            | "rock_thrower"
-            | "desert_nomad"
-            | "cactoid"
-            | "ethereal_hunter"
-            | "small_scorpion"
-            | "thornbeast"
-    ) {
+    if matches!(enemy.boss, Some(BossKind::Yiuricat))
+        || matches!(
+            enemy.identifier,
+            "hunter"
+                | "newbie_hunter"
+                | "rock_thrower"
+                | "desert_nomad"
+                | "cactoid"
+                | "ethereal_hunter"
+                | "small_scorpion"
+                | "thornbeast"
+                | "veil_warden"
+                | "rift_stalker"
+                | "yiuricat"
+        )
+    {
         return CombatStyle::Ranged;
     }
 
     if matches!(
         enemy.boss,
-        Some(BossKind::Garhyan | BossKind::Ethria | BossKind::MicrolordDiabolius)
+        Some(
+            BossKind::Garhyan
+                | BossKind::Ethria
+                | BossKind::MicrolordDiabolius
+                | BossKind::AmeliaEcho
+        )
     ) || (enemy.intelligence as f32) >= (enemy.strength as f32) * 1.25
     {
         return CombatStyle::Ether;

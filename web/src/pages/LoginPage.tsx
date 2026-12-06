@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { Trophy, LogIn, ShieldCheck } from 'lucide-react';
-import { api, ApiClientError } from '../api/client';
+import { LogIn, ShieldCheck, Trophy } from 'lucide-react';
+import { gameApi, ApiClientError } from '../api/client';
+import { PixelIcon } from '../components/PixelIcon';
 
 interface Props {
   oauthConfigured: boolean;
@@ -25,32 +26,46 @@ export function LoginPage({
     setError(null);
     setSubmitting(true);
     try {
-      await api.post('/api/auth/dev-login', {
-        user_id: userId.trim(),
-        username: username.trim() || undefined,
-      });
+      await gameApi.devLogin(userId.trim(), username.trim() || undefined);
       await onLoggedIn();
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Falha no login de desenvolvimento.');
+      setError(
+        err instanceof ApiClientError ? err.message : 'Falha no login de desenvolvimento.',
+      );
     } finally {
       setSubmitting(false);
     }
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-6">
-      <div className="max-w-xl w-full rounded-2xl border border-slate-800 bg-slate-900/80 p-8 shadow-2xl space-y-6">
-        <div className="space-y-2 text-center">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/15 border border-indigo-500/30 text-indigo-300 text-xs font-medium">
-            <ShieldCheck className="w-4 h-4" />
-            Etheris Next · Painel do Aventureiro
+    <div className="min-h-screen flex items-center justify-center p-4 sm:p-6">
+      <div className="stone-frame max-w-2xl w-full p-6 sm:p-8 space-y-6">
+        <div className="flex flex-col items-center text-center space-y-3">
+          <div className="flex items-center gap-2">
+            <div className="slot-cell p-2">
+              <PixelIcon kind="sword" size={28} />
+            </div>
+            <div className="slot-cell p-2">
+              <PixelIcon kind="crown" size={28} />
+            </div>
+            <div className="slot-cell p-2">
+              <PixelIcon kind="skill_ether" size={28} />
+            </div>
           </div>
-          <h1 className="text-3xl font-bold tracking-tight text-white">
-            Gerencie sua Linhagem e Progresso
+
+          <div className="stone-inset px-3 py-1 inline-flex items-center gap-2 text-xs font-pixel text-amber-200">
+            <ShieldCheck className="w-4 h-4 text-amber-300" />
+            ETHERIS REVOLUTION · COCKPIT UNDERKEEP
+          </div>
+
+          <h1 className="font-pixel text-xl sm:text-2xl text-amber-200 leading-snug">
+            Adentre as 18 Regiões de Etheris
           </h1>
-          <p className="text-sm text-slate-400">
-            Sincronizado em tempo real com o bot Discord: acompanhe Idle offline, 9 profissões,
-            equipamentos em 8 slots, forja, refino, Auto-Farm seguro e Bestiário.
+
+          <p className="text-base sm:text-lg text-[#d2c5ab] max-w-xl">
+            Dungeon crawler tático em grupo de 4, exploração em primeira pessoa, combate
+            por turnos sincronizado em tempo real com o bot Discord, facções, forja, 9
+            profissões e linhagem roguelite.
           </p>
         </div>
 
@@ -58,13 +73,13 @@ export function LoginPage({
           {oauthConfigured ? (
             <a
               href="/api/auth/login"
-              className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold py-3 px-4 transition"
+              className="stone-btn stone-btn-gold flex-1 py-3 px-4 font-pixel text-xs inline-flex items-center justify-center gap-2"
             >
               <LogIn className="w-4 h-4" />
               Entrar com Discord
             </a>
           ) : (
-            <div className="flex-1 rounded-xl border border-amber-500/30 bg-amber-500/10 text-amber-200 text-xs p-3 text-center">
+            <div className="stone-inset flex-1 p-3 text-sm text-amber-200 text-center">
               Discord OAuth2 não configurado neste servidor (`DISCORD_CLIENT_ID` /
               `DISCORD_CLIENT_SECRET`).
             </div>
@@ -73,19 +88,16 @@ export function LoginPage({
           <button
             type="button"
             onClick={onOpenRankings}
-            className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-800/80 hover:bg-slate-800 text-slate-200 font-medium py-3 px-4 transition cursor-pointer"
+            className="stone-btn py-3 px-4 font-pixel text-xs inline-flex items-center justify-center gap-2 text-amber-200"
           >
-            <Trophy className="w-4 h-4 text-amber-400" />
+            <Trophy className="w-4 h-4 text-amber-300" />
             Rankings Públicos
           </button>
         </div>
 
         {devLoginEnabled && (
-          <form
-            onSubmit={handleDevLogin}
-            className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-3"
-          >
-            <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+          <form onSubmit={handleDevLogin} className="stone-inset p-4 space-y-3">
+            <div className="font-pixel text-[11px] uppercase tracking-wider text-amber-200">
               Dev Login (Modo Desenvolvimento)
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -95,21 +107,21 @@ export function LoginPage({
                 value={userId}
                 onChange={(e) => setUserId(e.target.value)}
                 placeholder="Discord User ID (ex: 777001)"
-                className="rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+                className="stone-inset px-3 py-2 text-base text-white placeholder-[#7f735e] focus:outline-none"
               />
               <input
                 type="text"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 placeholder="Nome de exibição (opcional)"
-                className="rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+                className="stone-inset px-3 py-2 text-base text-white placeholder-[#7f735e] focus:outline-none"
               />
             </div>
-            {error && <p className="text-xs text-rose-400">{error}</p>}
+            {error && <p className="text-sm text-rose-400">{error}</p>}
             <button
               type="submit"
               disabled={submitting}
-              className="w-full rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-sm font-medium text-white py-2 transition disabled:opacity-50 cursor-pointer"
+              className="stone-btn stone-btn-ether w-full py-2.5 text-xs font-pixel"
             >
               {submitting ? 'Autenticando...' : 'Entrar no Modo Dev'}
             </button>

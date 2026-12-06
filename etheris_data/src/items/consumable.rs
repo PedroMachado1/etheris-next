@@ -42,6 +42,9 @@ pub const ALL_ITEMS: &[Item] = &[
     HEALING_POTION,
     ETHER_ELIXIR,
     VITAL_TONIC,
+    CAMP_RATION,
+    CURE_TONIC,
+    PARTY_ELIXIR,
 ];
 
 pub const SALT: Item = Item {
@@ -723,6 +726,60 @@ pub const VITAL_TONIC: Item = Item {
     purchase_properties: PurchaseProperties {
         base_price: 580,
         base_sell_price: 195,
+        ..PurchaseProperties::default()
+    },
+    ..Item::default()
+};
+
+pub const CAMP_RATION: Item = Item {
+    identifier: "camp_ration",
+    display_name: "Ração de Acampamento",
+    emoji: Emoji::from_unicode("🍖"),
+    tags: CONSUMABLE_TAGS,
+    consumption_properties: Some(ConsumptionProperties {
+        health_regenation: 180,
+        ether_regeneration: 40,
+        ..ConsumptionProperties::default()
+    }),
+    purchase_properties: PurchaseProperties {
+        base_price: 290,
+        base_sell_price: 100,
+        ..PurchaseProperties::default()
+    },
+    ..Item::default()
+};
+
+pub const CURE_TONIC: Item = Item {
+    identifier: "cure_tonic",
+    display_name: "Tônico Purificador",
+    emoji: Emoji::from_unicode("🧴"),
+    tags: CONSUMABLE_TAGS,
+    consumption_properties: Some(ConsumptionProperties {
+        health_regenation: 180,
+        ether_regeneration: 15,
+        ..ConsumptionProperties::default()
+    }),
+    purchase_properties: PurchaseProperties {
+        base_price: 420,
+        base_sell_price: 145,
+        ..PurchaseProperties::default()
+    },
+    ..Item::default()
+};
+
+pub const PARTY_ELIXIR: Item = Item {
+    identifier: "party_elixir",
+    display_name: "Elixir da Comitiva",
+    emoji: Emoji::from_unicode("🏺"),
+    tags: CONSUMABLE_TAGS,
+    consumption_properties: Some(ConsumptionProperties {
+        health_regenation: 20,
+        ether_regeneration: 110,
+        ..ConsumptionProperties::default()
+    }),
+    purchase_properties: PurchaseProperties {
+        base_price: 640,
+        base_sell_price: 220,
         ..PurchaseProperties::default()
     },
     ..Item::default()

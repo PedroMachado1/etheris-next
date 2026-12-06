@@ -288,3 +288,173 @@ async fn e2e_api_web_gameplay_and_public_rankings() {
 
     let _ = db.db().drop(None).await;
 }
+
+#[tokio::test]
+async fn e2e_cockpit_character_creation_world_dungeons_factions_and_combat() {
+    let Some((app, db)) = setup_api_test_app().await else {
+        return;
+    };
+
+    // 1. Login with account that has NO character yet
+    let (status, login_json, headers) = send_json(
+        &app,
+        "POST",
+        "/api/auth/dev-login",
+        None,
+        Some(serde_json::json!({ "user_id": "888001", "username": "NoviceHero" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "login response: {login_json}");
+    let cookie = headers
+        .get(header::SET_COOKIE)
+        .unwrap()
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_string();
+
+    // 2. Cockpit & Overview gracefully handle character == null
+    let (status, cockpit_empty, _) =
+        send_json(&app, "GET", "/api/cockpit", Some(&cookie), None).await;
+    assert_eq!(status, StatusCode::OK, "empty cockpit: {cockpit_empty}");
+    assert!(cockpit_empty["character"].is_null());
+    assert_eq!(
+        cockpit_empty["account"]["factions"]
+            .as_array()
+            .unwrap()
+            .len(),
+        4
+    );
+
+    let (status, overview_empty, _) =
+        send_json(&app, "GET", "/api/me/overview", Some(&cookie), None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(overview_empty["character"].is_null());
+
+    // 3. Creation options & PNG appearance preview
+    let (status, opts, _) = send_json(
+        &app,
+        "GET",
+        "/api/character/creation-options",
+        Some(&cookie),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "creation-options: {opts}");
+    assert_eq!(opts["personalities"].as_array().unwrap().len(), 7);
+    assert_eq!(opts["combat_styles"].as_array().unwrap().len(), 3);
+
+    // 4. Create character
+    let (status, created, _) = send_json(
+        &app,
+        "POST",
+        "/api/character/create",
+        Some(&cookie),
+        Some(serde_json::json!({
+            "name": "Kael",
+            "personalities": ["Courage", "Intelligence"],
+            "combat_style": "Melee",
+            "appearance": {
+                "hair": "short_1",
+                "eyes": "1",
+                "eyebrow": "default",
+                "scar": null,
+                "face_cosmetic": "empty",
+                "head_cosmetic": "empty",
+                "skin_color": "#ebbaa4",
+                "eye_color": "#36211c",
+                "hair_color": "#070c08"
+            }
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "create character: {created}");
+    assert_eq!(created["cockpit"]["character"]["name"], "Kael");
+    assert!(!created["cockpit"]["grid"].is_null());
+    assert_eq!(
+        created["cockpit"]["party"]["members"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+
+    // 5. World map (18 regions), Dungeons (7), Party (8), Quests (14), Factions (4), Slayer
+    let (status, world_map, _) =
+        send_json(&app, "GET", "/api/world/map", Some(&cookie), None).await;
+    assert_eq!(status, StatusCode::OK, "world map: {world_map}");
+    let regions = world_map["regions"].as_array().unwrap();
+    assert_eq!(regions.len(), 18);
+    assert!(regions.iter().any(|r| r["key"] == "AmeliaCitadel"));
+    assert!(regions.iter().any(|r| r["key"] == "AbnegationVeil"));
+    assert!(regions.iter().any(|r| r["key"] == "PrimordialRift"));
+
+    let (status, dungeons, _) = send_json(&app, "GET", "/api/dungeons", Some(&cookie), None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(dungeons["dungeons"].as_array().unwrap().len(), 7);
+
+    let (status, party, _) = send_json(&app, "GET", "/api/party", Some(&cookie), None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(party["companions"].as_array().unwrap().len(), 8);
+
+    let (status, quests, _) = send_json(&app, "GET", "/api/quests", Some(&cookie), None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(quests["quests"].as_array().unwrap().len(), 14);
+
+    let (status, factions, _) = send_json(&app, "GET", "/api/factions", Some(&cookie), None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(factions["factions"].as_array().unwrap().len(), 4);
+    assert_eq!(factions["endings"].as_array().unwrap().len(), 5);
+
+    let (status, slayer, _) = send_json(&app, "GET", "/api/slayer", Some(&cookie), None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(slayer["tiers"].as_array().unwrap().len(), 4);
+    assert_eq!(slayer["shop_items"].as_array().unwrap().len(), 7);
+
+    let (status, craft, _) = send_json(&app, "GET", "/api/craft", Some(&cookie), None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(!craft["recipes"].as_array().unwrap().is_empty());
+
+    // 6. Grid move + Battle start & Guard turn + State version check
+    let (status, moved, _) = send_json(
+        &app,
+        "POST",
+        "/api/grid/move",
+        Some(&cookie),
+        Some(serde_json::json!({ "command": "Forward" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "grid move: {moved}");
+
+    let (status, started, _) = send_json(
+        &app,
+        "POST",
+        "/api/battle/start",
+        Some(&cookie),
+        Some(serde_json::json!({})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "battle start: {started}");
+    assert_eq!(started["cockpit"]["battle"]["status"], "Ongoing");
+
+    let (status, action_res, _) = send_json(
+        &app,
+        "POST",
+        "/api/battle/action",
+        Some(&cookie),
+        Some(serde_json::json!({
+            "action": { "type": "Guard", "actor_id": "hero" }
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "battle action: {action_res}");
+    assert!(action_res["turn_executed"].as_u64().unwrap() >= 1);
+
+    let (status, ver, _) = send_json(&app, "GET", "/api/state/version", Some(&cookie), None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(ver["version"].as_u64().unwrap() >= 1);
+
+    let _ = db.db().drop(None).await;
+}

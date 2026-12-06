@@ -92,7 +92,7 @@ fn best_region_for_action(action: &ProfessionAction) -> RegionId {
         return RegionId::SwordTown;
     }
     if action.profession == ProfessionKind::Astrology {
-        return RegionId::Starbreeze;
+        return RegionId::PrimordialRift;
     }
 
     RegionId::ALL
@@ -494,6 +494,38 @@ const BOSS_SPECS: &[BossSpec] = &[
         orbs_range: (1400, 2200),
         xp_range: (700, 1100),
     },
+    BossSpec {
+        boss_key: "amelia_echo",
+        boss_name: "Eco de Amelia",
+        dungeon_id: "amelia_shattered_citadel",
+        dungeon_tier: 6,
+        recommended_pl: 680,
+        combat_style: CombatStyle::Ether,
+        resistance: 3100,
+        vitality: 1650,
+        strength: 120,
+        intelligence: 190,
+        potential_mult: 2.0,
+        defense: 58,
+        orbs_range: (2000, 3000),
+        xp_range: (1100, 1600),
+    },
+    BossSpec {
+        boss_key: "yiuricat",
+        boss_name: "Yiuricat",
+        dungeon_id: "abnegation_altar",
+        dungeon_tier: 7,
+        recommended_pl: 820,
+        combat_style: CombatStyle::Ranged,
+        resistance: 3900,
+        vitality: 2100,
+        strength: 175,
+        intelligence: 185,
+        potential_mult: 2.2,
+        defense: 68,
+        orbs_range: (2800, 4200),
+        xp_range: (1500, 2200),
+    },
 ];
 
 fn estimate_boss_attack(spec: &BossSpec) -> i32 {
@@ -855,7 +887,7 @@ pub fn format_balance_report(report: &BalanceReport) -> String {
         ));
     }
 
-    out.push_str("\n## 4. Escalonamento dos 6 Bosses & Dungeons\n\n");
+    out.push_str("\n## 4. Escalonamento dos 8 Bosses & Dungeons\n\n");
     out.push_str("| Boss | Origem | Tier | PL Rec. | HP Efetivo | ATK Est. | Turnos (Build Equiv.) | Baú Orbs Méd. | Relíquia |\n");
     out.push_str("|---|---|---:|---:|---:|---:|---:|---:|:---:|\n");
     for b in &report.bosses {
@@ -940,14 +972,14 @@ mod tests {
     }
 
     #[test]
-    fn test_dungeons_and_six_bosses_scaling_and_relics() {
+    fn test_dungeons_and_eight_bosses_scaling_and_relics() {
         for pair in ALL_DUNGEONS.windows(2) {
             assert!(pair[1].recommended_pl > pair[0].recommended_pl);
             assert!(pair[1].chest_orbs.0 > pair[0].chest_orbs.0);
         }
 
         let bosses = simulate_boss_and_dungeon_scaling();
-        assert_eq!(bosses.len(), 6);
+        assert_eq!(bosses.len(), 8);
         for boss in bosses {
             assert!(
                 boss.has_relic_template,
@@ -960,9 +992,9 @@ mod tests {
     }
 
     #[test]
-    fn test_boss_effective_hp_scales_strictly_across_six_bosses() {
+    fn test_boss_effective_hp_scales_strictly_across_eight_bosses() {
         let bosses = simulate_boss_and_dungeon_scaling();
-        assert_eq!(bosses.len(), 6);
+        assert_eq!(bosses.len(), 8);
         for pair in bosses.windows(2) {
             assert!(
                 pair[1].effective_hp > pair[0].effective_hp,

@@ -1,19 +1,28 @@
 use std::collections::BTreeMap;
 
-use etheris_core::EventLogKind;
-use etheris_database::character_model::DeathCause;
+use etheris_core::{BattleSessionKind, BattleSessionStatus, EventLogKind};
+use etheris_data::items;
+use etheris_database::{
+    character_model::DeathCause,
+    common::ConcurrencyConflictError,
+    session_service::{BattleSettlementOutcome, SessionError},
+};
 use etheris_discord::twilight_model::{
     channel::{message::component::ButtonStyle, Message},
     user::User,
 };
 use etheris_framework::{util::make_multiple_rows, watcher::WatcherOptions};
 use etheris_rpg::{
-    data::{enemies::get_enemies_by_regions, Reward},
-    encounter, FighterData,
+    data::{
+        enemies::{get_enemies_by_regions, Enemy},
+        Reward,
+    },
+    encounter, start_pve_battle_from_enemies, FighterData,
 };
-use rand::{rngs::StdRng, seq::SliceRandom, SeedableRng};
+use rand::{rngs::StdRng, seq::SliceRandom, Rng, SeedableRng};
 
 use crate::{
+    battle_session_ui::run_pve_battle_panel,
     prelude::*,
     util::{
         acquire_component_action_lock, truncate_chars, try_acquire_session,
@@ -85,6 +94,7 @@ impl HuntSessionSummary {
         }
     }
 
+    #[allow(dead_code)]
     pub fn record_battle_reward(&mut self, reward: &Reward) {
         if reward.orbs > 0 {
             self.orbs_gained += reward.orbs as i64;
@@ -103,6 +113,27 @@ impl HuntSessionSummary {
                     .entry(reward_item.item.identifier.to_string())
                     .or_insert((label, 0));
                 entry.1 += reward_item.amount as usize;
+            }
+        }
+    }
+
+    pub fn record_settlement(&mut self, settlement: &BattleSettlementOutcome) {
+        if settlement.orbs_gained > 0 {
+            self.orbs_gained += settlement.orbs_gained;
+        }
+        if settlement.xp_gained > 0 {
+            self.xp_gained += settlement.xp_gained as u64;
+        }
+        for (item_id, qty) in &settlement.items_gained {
+            if *qty > 0 {
+                let label = items::get_item(item_id)
+                    .map(|it| format!("{} {}", it.emoji, it.display_name))
+                    .unwrap_or_else(|| format!("`{item_id}`"));
+                let entry = self
+                    .items_gained
+                    .entry(item_id.clone())
+                    .or_insert((label, 0));
+                entry.1 += *qty;
             }
         }
     }
@@ -233,7 +264,7 @@ impl HuntSessionSummary {
 fn roll_hunt_enemies(
     character: &CharacterModel,
     attempts: usize,
-) -> Result<Vec<FighterData>, &'static str> {
+) -> Result<(Vec<Enemy>, Vec<FighterData>), &'static str> {
     let region_enemies = get_enemies_by_regions(&[character.region]);
     if region_enemies.is_empty() {
         return Err(
@@ -265,20 +296,23 @@ fn roll_hunt_enemies(
             .filter(|e| e.0.generate_random_bool())
             .map(|e| e.1)
         {
+            if enemies.len() >= 4 {
+                break;
+            }
             enemies.push((*ally).clone());
         }
 
         let fighters = enemies
-            .into_iter()
+            .iter()
             .map(|e| {
                 let reward =
                     e.drop
                         .to_reward(&mut rng, character.pl, e.power_level(), e.boss.is_some());
-                FighterData::new_from_enemy(1, reward, e)
+                FighterData::new_from_enemy(1, reward, e.clone())
             })
             .collect::<Vec<_>>();
 
-        return Ok(fighters);
+        return Ok((enemies, fighters));
     }
 
     Err("você não encontrou nenhum inimigo! Aproveite a paz.")
@@ -313,14 +347,14 @@ fn build_hunt_buttons(character: &CharacterModel, current_enemy_paid: bool) -> V
 fn build_hunt_panel_response(
     user: &User,
     character: &CharacterModel,
-    enemies: &[FighterData],
+    fighters: &[FighterData],
     current_enemy_paid: bool,
     summary: &HuntSessionSummary,
     last_note: Option<&str>,
 ) -> (Response, Vec<ButtonBuilder>) {
-    let mut embed = encounter::build_encounter_embed(user, character, enemies);
+    let mut embed = encounter::build_encounter_embed(user, character, fighters);
     embed = embed.add_footer_text(format!(
-        "Caçada: {} vitória(s) · {} derrota(s) · AP: {}/{} · Expira em 3 min",
+        "Caçada: {} vitória(s) · {} derrota(s) · AP: {}/{} · Sincronizado Web↔Bot",
         summary.battles_won,
         summary.battles_lost,
         character.action_points,
@@ -383,8 +417,33 @@ async fn record_hunt_log(
         .get_or_create_by_user(&user.id.to_string())
         .await?;
     account.state.event_log.push(EventLogKind::Combat, entry);
-    ctx.db().accounts().save(account).await?;
+    let _ = ctx.db().accounts().save_checked(&mut account).await;
     Ok(())
+}
+
+async fn spend_one_ap_cas(
+    ctx: &CommandContext,
+    user_id: &str,
+) -> anyhow::Result<Option<CharacterModel>> {
+    for attempt in 0..2 {
+        let Some(mut ch) = ctx.db().characters().get_by_user(user_id).await? else {
+            return Ok(None);
+        };
+        if ch.action_points < 1 {
+            return Ok(None);
+        }
+        ch.action_points = ch.action_points.saturating_sub(1);
+        match ctx.db().characters().save_checked(&mut ch).await {
+            Ok(()) => return Ok(Some(ch)),
+            Err(err)
+                if attempt == 0 && err.downcast_ref::<ConcurrencyConflictError>().is_some() =>
+            {
+                continue;
+            }
+            Err(err) => return Err(err),
+        }
+    }
+    Ok(None)
 }
 
 async fn ensure_hunt_character_alive(
@@ -410,7 +469,7 @@ async fn ensure_hunt_character_alive(
     }
 
     if let Some(death_info) = character.check_for_death() {
-        ctx.db().characters().save(character.clone()).await?;
+        let _ = ctx.db().characters().save_checked(character).await;
         let cause = match death_info.cause {
             DeathCause::Vitality => "Sem vitalidade".to_string(),
             DeathCause::KilledBy(killer_name) => format!("Morto(a) por {killer_name}"),
@@ -445,7 +504,32 @@ pub async fn hunt(mut ctx: CommandContext) -> anyhow::Result<()> {
         return Ok(());
     };
 
-    let mut character = parse_user_character!(ctx, author);
+    let character = parse_user_character!(ctx, author);
+
+    if character.active_battle.is_some() {
+        let mut panel_msg = ctx
+            .send(
+                Response::new_user_reply(&author, "retomando seu combate ativo...")
+                    .add_emoji_prefix("⚔️"),
+            )
+            .await?;
+        tokio::spawn(async move {
+            let _session = session_guard;
+            let mut is_initial = true;
+            if let Err(err) = run_pve_battle_panel(
+                &mut ctx,
+                &author,
+                &mut panel_msg,
+                &mut is_initial,
+                Some("⚔️ Combate ativo retomado da sessão Web/Discord!"),
+            )
+            .await
+            {
+                tracing::warn!(error = %err, "Failed to resume active battle in hunt");
+            }
+        });
+        return Ok(());
+    }
 
     if character.action_points < 1 {
         ctx.send(
@@ -462,8 +546,8 @@ pub async fn hunt(mut ctx: CommandContext) -> anyhow::Result<()> {
 
     verify_user_cooldown!(ctx, author, "HUNT");
 
-    let initial_enemies = match roll_hunt_enemies(&character, 1) {
-        Ok(enemies) => enemies,
+    let (initial_enemies, initial_fighters) = match roll_hunt_enemies(&character, 1) {
+        Ok(res) => res,
         Err(msg) => {
             ctx.send(
                 Response::new_user_reply(&author, msg)
@@ -484,8 +568,9 @@ pub async fn hunt(mut ctx: CommandContext) -> anyhow::Result<()> {
         )
         .await?;
 
-    character.action_points = character.action_points.saturating_sub(1);
-    ctx.db().characters().save(character.clone()).await?;
+    let updated_char = spend_one_ap_cas(&ctx, &author.id.to_string())
+        .await?
+        .unwrap_or(character);
 
     let mut summary = HuntSessionSummary {
         searches: 1,
@@ -494,12 +579,18 @@ pub async fn hunt(mut ctx: CommandContext) -> anyhow::Result<()> {
     };
     let enemy_label = initial_enemies
         .first()
-        .map(|e| e.name.clone())
+        .map(|e| e.name.to_string())
         .unwrap_or_else(|| "Inimigo".to_string());
     summary.record_timeline(format!("🔎 Encontrou {enemy_label}"));
 
-    let (panel_response, buttons) =
-        build_hunt_panel_response(&author, &character, &initial_enemies, true, &summary, None);
+    let (panel_response, buttons) = build_hunt_panel_response(
+        &author,
+        &updated_char,
+        &initial_fighters,
+        true,
+        &summary,
+        None,
+    );
 
     let panel_msg = ctx.send(panel_response).await?;
 
@@ -519,11 +610,12 @@ async fn run_hunt_session(
     mut ctx: CommandContext,
     author: User,
     mut panel_msg: Message,
-    mut current_enemies: Vec<FighterData>,
+    mut current_enemies: Vec<Enemy>,
     mut current_buttons: Vec<ButtonBuilder>,
     mut summary: HuntSessionSummary,
 ) -> anyhow::Result<()> {
     let author_id = author.id;
+    let user_id_str = author_id.to_string();
     let mut panel_owner_ctx = ctx.clone();
     let mut is_initial_reply = true;
     let mut current_enemy_paid = true;
@@ -540,21 +632,17 @@ async fn run_hunt_session(
             )
             .await
         else {
-            let (name, region, rem_ap, max_ap) = if let Ok(Some(ch)) = ctx
-                .db()
-                .characters()
-                .get_by_user(&author_id.to_string())
-                .await
-            {
-                (ch.name, ch.region, ch.action_points, ch.max_action_points)
-            } else {
-                (
-                    author.name.clone(),
-                    world::regions::WorldRegion::Greenagis,
-                    0,
-                    10,
-                )
-            };
+            let (name, region, rem_ap, max_ap) =
+                if let Ok(Some(ch)) = ctx.db().characters().get_by_user(&user_id_str).await {
+                    (ch.name, ch.region, ch.action_points, ch.max_action_points)
+                } else {
+                    (
+                        author.name.clone(),
+                        world::regions::WorldRegion::Greenagis,
+                        0,
+                        10,
+                    )
+                };
             let summary_resp = build_hunt_summary_response(
                 &author,
                 &name,
@@ -593,7 +681,7 @@ async fn run_hunt_session(
         let Some(mut character) = click_ctx
             .db()
             .characters()
-            .get_by_user(&author_id.to_string())
+            .get_by_user(&user_id_str)
             .await?
         else {
             drop(click_lock);
@@ -622,6 +710,21 @@ async fn run_hunt_session(
             .await
             .ok();
             drop(click_lock);
+            break;
+        }
+
+        if character.active_battle.is_some() {
+            drop(click_lock);
+            ctx = click_ctx.clone();
+            is_initial_reply = true;
+            let _ = run_pve_battle_panel(
+                &mut ctx,
+                &author,
+                &mut panel_msg,
+                &mut is_initial_reply,
+                Some("⚔️ Combate ativo retomado!"),
+            )
+            .await?;
             break;
         }
 
@@ -666,8 +769,8 @@ async fn run_hunt_session(
                     continue;
                 }
 
-                let next_enemies = match roll_hunt_enemies(&character, 3) {
-                    Ok(enemies) => enemies,
+                let (next_enemies, next_fighters) = match roll_hunt_enemies(&character, 3) {
+                    Ok(res) => res,
                     Err(msg) => {
                         let summary_resp = build_hunt_summary_response(
                             &author,
@@ -694,15 +797,16 @@ async fn run_hunt_session(
                     }
                 };
 
-                character.action_points = character.action_points.saturating_sub(1);
-                click_ctx.db().characters().save(character.clone()).await?;
+                character = spend_one_ap_cas(&click_ctx, &user_id_str)
+                    .await?
+                    .unwrap_or(character);
 
                 summary.ap_spent += 1;
                 summary.skipped += 1;
                 summary.searches += 1;
                 let next_name = next_enemies
                     .first()
-                    .map(|e| e.name.clone())
+                    .map(|e| e.name.to_string())
                     .unwrap_or_else(|| "Inimigo".to_string());
                 summary.record_timeline(format!("🔄 Trocou de alvo para {next_name}"));
 
@@ -712,7 +816,7 @@ async fn run_hunt_session(
                 let (panel, next_buttons) = build_hunt_panel_response(
                     &author,
                     &character,
-                    &current_enemies,
+                    &next_fighters,
                     current_enemy_paid,
                     &summary,
                     Some("🔄 Você deixou o alvo anterior para trás e encontrou outro inimigo (-1 AP)."),
@@ -726,7 +830,8 @@ async fn run_hunt_session(
             }
             HUNT_FIGHT_ID => {
                 if !current_enemy_paid {
-                    if character.action_points < 1 {
+                    let Some(_after_spend) = spend_one_ap_cas(&click_ctx, &user_id_str).await?
+                    else {
                         let summary_resp = build_hunt_summary_response(
                             &author,
                             &character.name,
@@ -749,9 +854,7 @@ async fn run_hunt_session(
                         .ok();
                         drop(click_lock);
                         break;
-                    }
-                    character.action_points = character.action_points.saturating_sub(1);
-                    click_ctx.db().characters().save(character.clone()).await?;
+                    };
                     summary.ap_spent += 1;
                 }
 
@@ -775,44 +878,85 @@ async fn run_hunt_session(
                     .await
                     .ok();
 
+                let seed = StdRng::from_entropy().gen::<u64>();
+                if let Err(err) = start_pve_battle_from_enemies(
+                    &click_ctx.db(),
+                    &user_id_str,
+                    BattleSessionKind::WildEncounter,
+                    true,
+                    seed,
+                    vec![],
+                    &current_enemies,
+                    0,
+                )
+                .await
+                {
+                    if matches!(err, SessionError::BattleInProgress) {
+                        drop(click_lock);
+                        ctx = click_ctx;
+                        is_initial_reply = true;
+                        let _ = run_pve_battle_panel(
+                            &mut ctx,
+                            &author,
+                            &mut panel_msg,
+                            &mut is_initial_reply,
+                            Some("⚔️ Retomando batalha em andamento!"),
+                        )
+                        .await?;
+                        break;
+                    }
+                    click_ctx
+                        .reply(
+                            Response::new_user_reply(&author, format!("{err}"))
+                                .add_emoji_prefix(emojis::ERROR)
+                                .set_ephemeral(),
+                        )
+                        .await
+                        .ok();
+                    drop(click_lock);
+                    break;
+                }
+
                 ctx = click_ctx;
                 drop(click_lock);
 
                 let enemy_name = current_enemies
                     .first()
-                    .map(|e| e.name.clone())
+                    .map(|e| e.name.to_string())
                     .unwrap_or_else(|| "Inimigo".to_string());
 
-                let result = encounter::run_encounter_battle_on_message(
+                is_initial_reply = true;
+                let Some(settlement) = run_pve_battle_panel(
                     &mut ctx,
-                    Some(panel_msg.clone()),
-                    author.clone(),
-                    &character,
-                    current_enemies.clone(),
-                    vec![],
+                    &author,
+                    &mut panel_msg,
+                    &mut is_initial_reply,
+                    None,
                 )
-                .await?;
-
-                let won = result
-                    .winners
-                    .iter()
-                    .any(|w| w.user.as_ref().map(|u| u.id) == Some(author_id));
-                let last_note = if won {
-                    summary.battles_won += 1;
-                    summary.record_battle_reward(&result.reward);
-                    summary.record_timeline(format!("⚔️ Venceu {enemy_name}"));
-                    format!("⚔️ Você venceu **{enemy_name}**!")
-                } else {
-                    summary.battles_lost += 1;
-                    summary.record_timeline(format!("💥 Derrotado por {enemy_name}"));
-                    format!("💥 Você foi derrotado por **{enemy_name}**.")
+                .await?
+                else {
+                    break;
                 };
 
-                let Some(mut fresh_char) = ctx
-                    .db()
-                    .characters()
-                    .get_by_user(&author_id.to_string())
-                    .await?
+                let last_note = match settlement.status {
+                    BattleSessionStatus::Victory => {
+                        summary.battles_won += 1;
+                        summary.record_settlement(&settlement);
+                        summary.record_timeline(format!("⚔️ Venceu {enemy_name}"));
+                        format!("⚔️ Você venceu **{enemy_name}**!")
+                    }
+                    BattleSessionStatus::Fled => {
+                        summary.record_timeline(format!("🏃 Recuou de {enemy_name}"));
+                        format!("🏃 Você recuou do combate contra **{enemy_name}**.")
+                    }
+                    _ => {
+                        summary.battles_lost += 1;
+                        summary.record_timeline(format!("💥 Derrotado por {enemy_name}"));
+                        format!("💥 Você foi derrotado por **{enemy_name}**.")
+                    }
+                };
+
+                let Some(mut fresh_char) = ctx.db().characters().get_by_user(&user_id_str).await?
                 else {
                     break;
                 };
@@ -865,8 +1009,8 @@ async fn run_hunt_session(
                     break;
                 }
 
-                let next_enemies = match roll_hunt_enemies(&fresh_char, 3) {
-                    Ok(enemies) => enemies,
+                let (next_enemies, next_fighters) = match roll_hunt_enemies(&fresh_char, 3) {
+                    Ok(res) => res,
                     Err(msg) => {
                         let note = format!("{last_note}\n{msg}");
                         let summary_resp = build_hunt_summary_response(
@@ -900,7 +1044,7 @@ async fn run_hunt_session(
                 let (panel, next_buttons) = build_hunt_panel_response(
                     &author,
                     &fresh_char,
-                    &current_enemies,
+                    &next_fighters,
                     current_enemy_paid,
                     &summary,
                     Some(&last_note),
